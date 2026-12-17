@@ -14,22 +14,22 @@ import Synchronization
 @MainActor
 final class SettingsManagerObservationTests: XCTestCase {
 
-    private var suiteName: String!
+    /// Fixed so test runs reuse one plist instead of leaving a new one each time.
+    private static let suiteName = "SwiftViewerTests.SettingsManagerObservationTests"
     private var userDefaults: UserDefaults!
     private var sut: SettingsManager!
 
     override func setUp() async throws {
         try await super.setUp()
-        suiteName = "SettingsManagerObservationTests.\(UUID().uuidString)"
-        userDefaults = UserDefaults(suiteName: suiteName)!
+        UserDefaults().removePersistentDomain(forName: Self.suiteName)
+        userDefaults = UserDefaults(suiteName: Self.suiteName)!
         sut = SettingsManager(userDefaults: userDefaults)
     }
 
     override func tearDown() async throws {
-        userDefaults.removePersistentDomain(forName: suiteName)
+        userDefaults.removePersistentDomain(forName: Self.suiteName)
         sut = nil
         userDefaults = nil
-        suiteName = nil
         try await super.tearDown()
     }
 
@@ -148,12 +148,22 @@ final class SettingsManagerObservationTests: XCTestCase {
 
     // MARK: - In-memory helper
 
-    func test_inMemory_startsFromDefaults_andIsIsolatedPerInstance() {
-        let first = SettingsManager.inMemory()
-        let second = SettingsManager.inMemory()
+    func test_inMemory_startsFromDefaults_andIsIsolatedPerSuite() {
+        let first = makeIsolatedSettings(tag: ".first")
+        let second = makeIsolatedSettings(tag: ".second")
 
         first.blurRadius = 3
 
         XCTAssertEqual(second.blurRadius, SettingsDefaults.blurRadius)
+    }
+
+    func test_inMemory_resetsValuesLeftInTheSuite() {
+        let suiteName = "SwiftViewerTests.SettingsManagerObservationTests.reset"
+        SettingsManager.inMemory(suiteName: suiteName).blurRadius = 3
+
+        let fresh = SettingsManager.inMemory(suiteName: suiteName)
+
+        XCTAssertEqual(fresh.blurRadius, SettingsDefaults.blurRadius)
+        SettingsManager.removeInMemoryStore(suiteName: suiteName)
     }
 }

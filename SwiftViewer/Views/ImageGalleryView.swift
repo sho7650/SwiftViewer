@@ -10,41 +10,29 @@ import AppKit
 import Observation
 
 struct ImageGalleryView: View {
-    var viewModel: ImageGalleryViewModel
-    private let settingsManager: SettingsManager
-    @State private var slideShowViewModel: SlideShowViewModel
-    @State private var autoHideManager: AutoHideControlsManager
-    @State private var transitionManager: TransitionManager
+    let session: ViewerSession
     @FocusState private var isFocused: Bool
-    
+
     private static let controlsMinimumWidth: CGFloat = 268
+    /// How long a key's on-screen button stays highlighted after its action completes.
+    private static let keyFeedbackDuration: Duration = .milliseconds(100)
+    /// Stateless registry of the transition plugins.
+    private static let transitionManager = TransitionManager()
 
     // Keyboard press states for visual feedback
     @State private var isLeftKeyPressed = false
     @State private var isRightKeyPressed = false
     @State private var isSpaceKeyPressed = false
-    
+
+    var viewModel: ImageGalleryViewModel { session.gallery }
+    private var slideShowViewModel: SlideShowViewModel { session.slideShow }
+    private var autoHideManager: AutoHideControlsManager { session.autoHide }
+    private var settingsManager: SettingsManager { session.settingsManager }
+
     private var isDebugModeEnabled: Bool {
         settingsManager.debugLoggingEnabled
     }
-    
-    init(viewModel: ImageGalleryViewModel) {
-        self.viewModel = viewModel
-        let dependencies = DependencyContainer.shared
-        self.settingsManager = dependencies.settingsManager
-        let slideShowVM = SlideShowViewModel(
-            slideShowService: dependencies.slideShowService,
-            imageNavigator: viewModel,
-            settingsManager: dependencies.settingsManager
-        )
-        self._slideShowViewModel = State(initialValue: slideShowVM)
-        self._autoHideManager = State(initialValue: AutoHideControlsManager(
-            imageGalleryViewModel: viewModel,
-            settingsManager: dependencies.settingsManager
-        ))
-        self._transitionManager = State(initialValue: TransitionManager())
-    }
-    
+
     var body: some View {
         GeometryReader { geometry in
             ZStack {
@@ -104,14 +92,13 @@ struct ImageGalleryView: View {
         }
         .onKeyPress { keyPress in
             handleKeyPress(keyPress.key)
-            return .handled
         }
         .onDisappear {
             slideShowViewModel.stopSlideShow()
             autoHideManager.cleanupTimer()
         }
         .onChange(of: settingsManager.slideShowInterval) {
-            slideShowViewModel.updateIntervalIfRunning()
+            slideShowViewModel.restartIfRunning()
         }
         .ignoresSafeArea(.all)
     }
@@ -179,7 +166,7 @@ struct ImageGalleryView: View {
                     .id(imageId)
             }
         }
-        .transition(transitionManager.createTransition(for: settingsManager.transitionType, duration: settingsManager.animationDuration(for: .transition)))
+        .transition(Self.transitionManager.createTransition(for: settingsManager.transitionType, duration: settingsManager.animationDuration(for: .transition)))
     }
     
     private var imageInfoOverlay: some View {
@@ -255,12 +242,7 @@ struct ImageGalleryView: View {
                         isSpaceKeyPressed: isSpaceKeyPressed,
                         isRightKeyPressed: isRightKeyPressed,
                         onPrevious: {
-                            Task { @MainActor in
-                                await performUserAction {
-                                    await viewModel.navigateToPrevious()
-                                    slideShowViewModel.restartSlideShowIfRunning()
-                                }
-                            }
+                            performUserAction { session.startNavigation(.previous) }
                         },
                         onToggleSlideShow: {
                             performUserAction {
@@ -268,12 +250,7 @@ struct ImageGalleryView: View {
                             }
                         },
                         onNext: {
-                            Task { @MainActor in
-                                await performUserAction {
-                                    await viewModel.navigateToNext()
-                                    slideShowViewModel.restartSlideShowIfRunning()
-                                }
-                            }
+                            performUserAction { session.startNavigation(.next) }
                         },
                         onToggleRepeat: {
                             performUserAction {
@@ -283,12 +260,7 @@ struct ImageGalleryView: View {
                             }
                         },
                         onProgressTapped: { index in
-                            Task { @MainActor in
-                                await performUserAction {
-                                    await viewModel.navigateToIndex(index)
-                                    slideShowViewModel.restartSlideShowIfRunning()
-                                }
-                            }
+                            performUserAction { session.startNavigation(.index(index)) }
                         }
                     )
                     .frame(maxWidth: max(Self.controlsMinimumWidth, geometry.size.width / 4))
@@ -302,31 +274,24 @@ struct ImageGalleryView: View {
     
     
     // MARK: - User Action Handling
-    
+
     /// Executes a user action while automatically registering activity for auto-hide controls
-    /// - Parameter action: The synchronous action to perform
-    private func performUserAction(_ action: @escaping () -> Void) {
+    /// - Parameter action: The action to perform
+    private func performUserAction(_ action: () -> Void) {
         autoHideManager.registerActivity()
         action()
     }
-    
-    /// Executes an async user action while automatically registering activity for auto-hide controls
-    /// - Parameter action: The async action to perform
-    /// - Returns: The result of the action
-    private func performUserAction<T>(_ action: @escaping () async throws -> T) async rethrows -> T {
-        autoHideManager.registerActivity()
-        return try await action()
-    }
-    
+
     // MARK: - Input Handling
 
-    /// Shows momentary visual feedback by toggling a binding on then off after a short delay
-    private func withKeyFeedback(_ pressed: Binding<Bool>, action: @escaping () async -> Void) async {
+    /// Highlights a key's on-screen button until `work` completes, plus a short moment.
+    private func showKeyFeedback(_ pressed: Binding<Bool>, until work: Task<Void, Never>? = nil) {
         withAnimation(.fromSettings(.feedback)) {
             pressed.wrappedValue = true
         }
-        await action()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+        Task {
+            await work?.value
+            try? await Task.sleep(for: Self.keyFeedbackDuration)
             withAnimation(.fromSettings(.feedback)) {
                 pressed.wrappedValue = false
             }
@@ -347,34 +312,23 @@ struct ImageGalleryView: View {
         }
     }
 
-    private func handleKeyPress(_ key: KeyEquivalent) -> Void {
+    private func handleKeyPress(_ key: KeyEquivalent) -> KeyPress.Result {
         if Self.affectsAutoHideControls(key) {
             autoHideManager.registerActivity()
         }
 
-        Task { @MainActor in
-            switch key {
-            case .leftArrow, .upArrow:
-                await withKeyFeedback($isLeftKeyPressed) {
-                    await viewModel.navigateToPrevious()
-                    slideShowViewModel.restartSlideShowIfRunning()
-                }
-
-            case .rightArrow, .downArrow:
-                await withKeyFeedback($isRightKeyPressed) {
-                    await viewModel.navigateToNext()
-                    slideShowViewModel.restartSlideShowIfRunning()
-                }
-
-            case .space:
-                await withKeyFeedback($isSpaceKeyPressed) {
-                    slideShowViewModel.toggleSlideShow()
-                }
-
-            default:
-                break
-            }
+        switch key {
+        case .leftArrow, .upArrow:
+            showKeyFeedback($isLeftKeyPressed, until: session.startNavigation(.previous))
+        case .rightArrow, .downArrow:
+            showKeyFeedback($isRightKeyPressed, until: session.startNavigation(.next))
+        case .space:
+            slideShowViewModel.toggleSlideShow()
+            showKeyFeedback($isSpaceKeyPressed)
+        default:
+            return .ignored
         }
+        return .handled
     }
 }
 
@@ -382,17 +336,14 @@ struct ImageGalleryView: View {
 
 #if DEBUG
 #Preview("Dark Mode - Empty State") {
-    let mockContainer = MockDependencyContainer()
-    let viewModel = ImageGalleryViewModel(dependencies: mockContainer)
-    
-    return ImageGalleryView(viewModel: viewModel)
+    ImageGalleryView(session: ViewerSession(dependencies: MockDependencyContainer()))
         .preferredColorScheme(.dark)
         .frame(width: 800, height: 600)
 }
 
 #Preview("Light Mode - With Images") {
-    let mockContainer = MockDependencyContainer()
-    let viewModel = ImageGalleryViewModel(dependencies: mockContainer)
+    let session = ViewerSession(dependencies: MockDependencyContainer())
+    let viewModel = session.gallery
     
     // Simulate loaded images
     Task { @MainActor in
@@ -404,14 +355,14 @@ struct ImageGalleryView: View {
         viewModel.currentIndex = 1
     }
     
-    return ImageGalleryView(viewModel: viewModel)
+    return ImageGalleryView(session: session)
         .preferredColorScheme(.light)
         .frame(width: 800, height: 600)
 }
 
 #Preview("Slideshow Running") {
-    let mockContainer = MockDependencyContainer()
-    let viewModel = ImageGalleryViewModel(dependencies: mockContainer)
+    let session = ViewerSession(dependencies: MockDependencyContainer())
+    let viewModel = session.gallery
     
     // Simulate loaded images and running slideshow
     Task { @MainActor in
@@ -425,44 +376,41 @@ struct ImageGalleryView: View {
         viewModel.currentIndex = 2
     }
     
-    return ImageGalleryView(viewModel: viewModel)
+    return ImageGalleryView(session: session)
         .preferredColorScheme(.dark)
         .frame(width: 1024, height: 768)
 }
 
 #Preview("Compact View") {
-    let mockContainer = MockDependencyContainer()
-    let viewModel = ImageGalleryViewModel(dependencies: mockContainer)
-    
-    return ImageGalleryView(viewModel: viewModel)
+    ImageGalleryView(session: ViewerSession(dependencies: MockDependencyContainer()))
         .preferredColorScheme(.dark)
         .frame(width: 400, height: 300)
 }
 
 #Preview("Loading State") {
-    let mockContainer = MockDependencyContainer()
-    let viewModel = ImageGalleryViewModel(dependencies: mockContainer)
+    let session = ViewerSession(dependencies: MockDependencyContainer())
+    let viewModel = session.gallery
     
     // Simulate loading state
     Task { @MainActor in
         viewModel.isLoading = true
     }
     
-    return ImageGalleryView(viewModel: viewModel)
+    return ImageGalleryView(session: session)
         .preferredColorScheme(.dark)
         .frame(width: 600, height: 400)
 }
 
 #Preview("Error State") {
-    let mockContainer = MockDependencyContainer()
-    let viewModel = ImageGalleryViewModel(dependencies: mockContainer)
+    let session = ViewerSession(dependencies: MockDependencyContainer())
+    let viewModel = session.gallery
     
     // Simulate error state
     Task { @MainActor in
         viewModel.errorMessage = "Failed to load images from the selected folder"
     }
     
-    return ImageGalleryView(viewModel: viewModel)
+    return ImageGalleryView(session: session)
         .preferredColorScheme(.dark)
         .frame(width: 600, height: 400)
 }

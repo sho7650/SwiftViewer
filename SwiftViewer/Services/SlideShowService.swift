@@ -9,7 +9,6 @@ import Foundation
 
 @MainActor
 protocol SlideShowServiceProtocol {
-    var isRunning: Bool { get }
     var currentInterval: TimeInterval? { get }
     
     func startTimer(interval: TimeInterval, action: @escaping @MainActor () -> Void) -> Result<Void, SlideShowError>

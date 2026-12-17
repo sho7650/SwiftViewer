@@ -26,8 +26,10 @@ final class SlideShowViewModel {
     private let settingsManager: SettingsManager
     private let logger = Logger.shared
     
-    private var _isRunning: Bool = false
-    
+    /// Whether the slideshow is running. The service is not observable, so this flag is
+    /// the single state views observe; only this view model starts or stops the service.
+    private(set) var isRunning: Bool = false
+
     /// Repeat is owned by `SettingsManager`; reading through keeps every toggle path in sync.
     var isRepeatEnabled: Bool {
         settingsManager.repeatEnabled
@@ -49,10 +51,6 @@ final class SlideShowViewModel {
         settingsManager.repeatEnabled.toggle()
     }
     
-    var isRunning: Bool {
-        _isRunning
-    }
-    
     var currentInterval: TimeInterval? {
         slideShowService.currentInterval
     }
@@ -66,36 +64,25 @@ final class SlideShowViewModel {
         // Only update state if service actually started
         switch result {
         case .success:
-            _isRunning = true
+            isRunning = true
         case .failure(let error):
             logger.error("Failed to start slideshow: \(error.localizedDescription)")
-            _isRunning = false
+            isRunning = false
         }
     }
 
-    func restartSlideShowIfRunning() {
-        guard _isRunning else { return }
+    /// Restarts the running slideshow with the interval from settings, so the next
+    /// advance is a full interval away. Called after manual navigation and when the
+    /// interval setting changes; does nothing while stopped.
+    func restartIfRunning() {
+        guard isRunning else { return }
 
-        let currentInterval = slideShowService.currentInterval ?? defaultInterval
         slideShowService.stopTimer()
-        let result = slideShowService.startTimer(interval: currentInterval, action: makeTimerAction())
+        let result = slideShowService.startTimer(interval: defaultInterval, action: makeTimerAction())
 
         if case .failure(let error) = result {
             logger.error("Failed to restart slideshow: \(error.localizedDescription)")
-            _isRunning = false
-        }
-    }
-
-    func updateIntervalIfRunning() {
-        guard _isRunning else { return }
-
-        let newInterval = defaultInterval
-        slideShowService.stopTimer()
-        let result = slideShowService.startTimer(interval: newInterval, action: makeTimerAction())
-
-        if case .failure(let error) = result {
-            logger.error("Failed to update slideshow interval: \(error.localizedDescription)")
-            _isRunning = false
+            isRunning = false
         }
     }
 
@@ -121,7 +108,7 @@ final class SlideShowViewModel {
     
     func stopSlideShow() {
         slideShowService.stopTimer()
-        _isRunning = false
+        isRunning = false
     }
     
     func toggleSlideShow(interval: TimeInterval? = nil) {

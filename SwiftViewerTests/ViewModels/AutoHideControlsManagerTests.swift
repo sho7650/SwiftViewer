@@ -10,15 +10,20 @@ import XCTest
 
 // XCTest runs setUp, each test and tearDown on the main thread, so the fixtures are
 // main-thread confined; `@unchecked Sendable` lets setUp hand them to `MainActor.assumeIsolated`.
+// The hide delay sleeps through a ManualSleeper, so no test waits real time.
 @MainActor
 final class AutoHideControlsManagerTests: XCTestCase, @unchecked Sendable {
 
+    var settings: SettingsManager!
+    var sleeper: ManualSleeper!
     var sut: AutoHideControlsManager!
 
     override func setUp() {
         super.setUp()
         MainActor.assumeIsolated {
-            sut = AutoHideControlsManager(imageGalleryViewModel: nil)
+            settings = makeIsolatedSettings()
+            sleeper = ManualSleeper()
+            sut = makeManager(gallery: nil)
         }
     }
 
@@ -26,6 +31,8 @@ final class AutoHideControlsManagerTests: XCTestCase, @unchecked Sendable {
         MainActor.assumeIsolated {
             sut.cleanupTimer()
             sut = nil
+            sleeper = nil
+            settings = nil
         }
         super.tearDown()
     }
@@ -63,57 +70,103 @@ final class AutoHideControlsManagerTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(sut.areControlsVisible)
     }
 
-    func test_registerActivity_updatesLastActivityTime() {
-        let markBeforeActivity = Date()
-        XCTAssertLessThan(sut.lastActivityTime, markBeforeActivity, "precondition: set in setUp")
+    // MARK: - Hide Timer
+
+    func test_controlsHide_afterTheConfiguredDelayElapses() async {
+        settings.autoHideDelay = 7
+
+        sut.showControlsAndResetTimer()
+        await sleeper.waitForSleepCount(1)
+        XCTAssertTrue(sut.areControlsVisible, "controls stay visible until the delay elapses")
+        XCTAssertEqual(sleeper.requestedDurations, [.seconds(7)])
+
+        sleeper.releaseNext()
+        await waitUntil { !self.sut.areControlsVisible }
+
+        XCTAssertFalse(sut.areControlsVisible)
+    }
+
+    func test_registerActivity_restartsTheDelay() async {
+        sut.showControlsAndResetTimer()
+        await sleeper.waitForSleepCount(1)
 
         sut.registerActivity()
 
-        XCTAssertGreaterThanOrEqual(sut.lastActivityTime, markBeforeActivity)
+        await sleeper.waitForCancellationCount(1)
+        await sleeper.waitForSleepCount(2)
+        XCTAssertEqual(sleeper.pendingCount, 1, "only the new delay should still be running")
+        XCTAssertTrue(sut.areControlsVisible)
     }
 
-    func test_initialization_lastActivityTimeIsRecent() {
-        XCTAssertLessThan(Date().timeIntervalSince(sut.lastActivityTime), 1.0)
+    func test_cleanupTimer_cancelsThePendingHide() async {
+        sut.showControlsAndResetTimer()
+        await sleeper.waitForSleepCount(1)
+
+        sut.cleanupTimer()
+
+        await sleeper.waitForCancellationCount(1)
+        XCTAssertEqual(sleeper.pendingCount, 0)
+        XCTAssertTrue(sut.areControlsVisible)
+    }
+
+    func test_noDelayStarts_whileGalleryIsLoading() async {
+        let gallery = makeGallery()
+        gallery.isLoading = true
+        let manager = makeManager(gallery: gallery)
+
+        manager.showControlsAndResetTimer()
+        await settle()
+
+        XCTAssertEqual(sleeper.sleepCount, 0)
+        XCTAssertTrue(manager.areControlsVisible)
+    }
+
+    func test_controlsStayVisible_whenGalleryStartsLoadingDuringTheDelay() async {
+        let gallery = makeGallery()
+        let manager = makeManager(gallery: gallery)
+        manager.showControlsAndResetTimer()
+        await sleeper.waitForSleepCount(1)
+
+        gallery.isLoading = true
+        sleeper.releaseNext()
+        await settle()
+
+        XCTAssertTrue(manager.areControlsVisible)
     }
 
     // MARK: - Auto-Hide Conditions
 
     func test_shouldAllowAutoHide_noViewModels_returnsTrue() {
-        let manager = AutoHideControlsManager(imageGalleryViewModel: nil)
-
-        XCTAssertTrue(manager.shouldAllowAutoHide())
+        XCTAssertTrue(sut.shouldAllowAutoHide())
     }
 
     func test_shouldAllowAutoHide_galleryLoading_returnsFalse() {
-        let mockDeps = MockDependencyContainer()
-        let galleryVM = ImageGalleryViewModel(dependencies: mockDeps)
+        let galleryVM = makeGallery()
         galleryVM.isLoading = true
 
-        let manager = AutoHideControlsManager(imageGalleryViewModel: galleryVM)
+        let manager = makeManager(gallery: galleryVM)
 
         XCTAssertFalse(manager.shouldAllowAutoHide())
     }
 
     func test_shouldAllowAutoHide_galleryHasError_returnsFalse() {
-        let mockDeps = MockDependencyContainer()
-        let galleryVM = ImageGalleryViewModel(dependencies: mockDeps)
+        let galleryVM = makeGallery()
         galleryVM.errorMessage = "Test error"
 
-        let manager = AutoHideControlsManager(imageGalleryViewModel: galleryVM)
+        let manager = makeManager(gallery: galleryVM)
 
         XCTAssertFalse(manager.shouldAllowAutoHide())
     }
 
     func test_shouldAllowAutoHide_galleryInNormalState_returnsTrue() {
-        let galleryVM = ImageGalleryViewModel(dependencies: MockDependencyContainer())
-        let manager = AutoHideControlsManager(imageGalleryViewModel: galleryVM)
+        let manager = makeManager(gallery: makeGallery())
 
         XCTAssertTrue(manager.shouldAllowAutoHide())
     }
 
     func test_shouldAllowAutoHide_followsLiveGalleryState() {
-        let galleryVM = ImageGalleryViewModel(dependencies: MockDependencyContainer())
-        let manager = AutoHideControlsManager(imageGalleryViewModel: galleryVM)
+        let galleryVM = makeGallery()
+        let manager = makeManager(gallery: galleryVM)
         XCTAssertTrue(manager.shouldAllowAutoHide())
 
         galleryVM.isLoading = true
@@ -138,9 +191,9 @@ final class AutoHideControlsManagerTests: XCTestCase, @unchecked Sendable {
     }
 
     func test_hideControlsIfAllowed_keepsControlsVisible_whenNotAllowed() {
-        let galleryVM = ImageGalleryViewModel(dependencies: MockDependencyContainer())
+        let galleryVM = makeGallery()
         galleryVM.isLoading = true
-        let manager = AutoHideControlsManager(imageGalleryViewModel: galleryVM)
+        let manager = makeManager(gallery: galleryVM)
         manager.showControlsAndResetTimer()
 
         manager.hideControlsIfAllowed()
@@ -148,34 +201,36 @@ final class AutoHideControlsManagerTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(manager.areControlsVisible)
     }
 
-    // MARK: - Mock
+    // MARK: - Helpers
 
-    func test_mockAutoHide_tracksRegisterActivityCalls() {
-        let mock = MockAutoHideControlsManager(imageGalleryViewModel: nil)
-
-        mock.registerActivity()
-        mock.registerActivity()
-        mock.registerActivity()
-
-        XCTAssertEqual(mock.registerActivityCallCount, 3)
+    private func makeManager(gallery: ImageGalleryViewModel?) -> AutoHideControlsManager {
+        AutoHideControlsManager(
+            imageGalleryViewModel: gallery,
+            settingsManager: settings,
+            sleep: sleeper.sleepFunction
+        )
     }
 
-    func test_mockAutoHide_simulateTimerFire_hidesWhenAllowed() {
-        let mock = MockAutoHideControlsManager(imageGalleryViewModel: nil)
-        mock.mockShouldAllowAutoHide = true
-
-        mock.simulateTimerFire()
-
-        XCTAssertFalse(mock.areControlsVisible)
-        XCTAssertEqual(mock.hideTimerFireCount, 1)
+    private func makeGallery() -> ImageGalleryViewModel {
+        ImageGalleryViewModel(dependencies: MockDependencyContainer(settingsManager: settings))
     }
 
-    func test_mockAutoHide_simulateTimerFire_doesNotHideWhenDisallowed() {
-        let mock = MockAutoHideControlsManager(imageGalleryViewModel: nil)
-        mock.mockShouldAllowAutoHide = false
+    private static let maxYieldTurns = 1_000
 
-        mock.simulateTimerFire()
+    /// Gives every task already queued on the main actor a chance to run to completion.
+    private func settle() async {
+        for _ in 0..<Self.maxYieldTurns / 10 {
+            await Task.yield()
+        }
+    }
 
-        XCTAssertTrue(mock.areControlsVisible)
+    /// Yields to the main actor until `condition` holds, failing after a bounded number of turns.
+    private func waitUntil(_ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async {
+        var turns = 0
+        while !condition() && turns < Self.maxYieldTurns {
+            await Task.yield()
+            turns += 1
+        }
+        XCTAssertTrue(condition(), "condition not met", file: file, line: line)
     }
 }

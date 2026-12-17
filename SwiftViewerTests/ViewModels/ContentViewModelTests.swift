@@ -19,7 +19,7 @@ final class ContentViewModelTests: XCTestCase, @unchecked Sendable {
     override func setUp() {
         super.setUp()
         MainActor.assumeIsolated {
-            mockSettings = SettingsManager.inMemory()
+            mockSettings = makeIsolatedSettings()
             sut = ContentViewModel(settingsManager: mockSettings)
         }
     }

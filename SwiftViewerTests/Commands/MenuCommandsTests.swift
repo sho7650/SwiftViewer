@@ -21,7 +21,7 @@ final class MenuCommandsTests: XCTestCase, @unchecked Sendable {
         super.setUp()
         MainActor.assumeIsolated {
             // Create mock settings manager
-            mockSettingsManager = SettingsManager.inMemory()
+            mockSettingsManager = makeIsolatedSettings()
 
             // Create content view model with mock settings
             contentViewModel = ContentViewModel(settingsManager: mockSettingsManager)

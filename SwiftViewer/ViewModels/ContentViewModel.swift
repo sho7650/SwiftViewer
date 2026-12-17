@@ -31,7 +31,7 @@ final class ContentViewModel {
 
     // MARK: - Initialization
 
-    init(settingsManager: SettingsManager = DependencyContainer.shared.settingsManager) {
+    init(settingsManager: SettingsManager) {
         self.settingsManager = settingsManager
     }
 

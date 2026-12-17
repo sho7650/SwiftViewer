@@ -15,7 +15,7 @@ struct FolderSelectionView: View {
     @State private var isDragOver = false
 
     init(
-        settingsManager: SettingsManager = DependencyContainer.shared.settingsManager,
+        settingsManager: SettingsManager,
         onFolderSelected: @escaping (URL) -> Void
     ) {
         self.settingsManager = settingsManager
@@ -167,7 +167,7 @@ struct FolderSelectionView: View {
 // MARK: - Preview
 
 #Preview {
-    FolderSelectionView { url in
+    FolderSelectionView(settingsManager: .inMemory()) { url in
         Logger.shared.debug("Folder selected: \(Logger.sanitizePath(url))")
     }
     .frame(width: 600, height: 500)

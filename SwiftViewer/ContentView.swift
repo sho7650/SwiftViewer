@@ -8,20 +8,19 @@
 import SwiftUI
 import AppKit
 
+/// The main window. Its view models are created by the composition root
+/// (`SwiftViewerApp`) and passed in, so re-creating this view never rebuilds them.
 struct ContentView: View {
+    let session: ViewerSession
+    let contentViewModel: ContentViewModel
+
     @State private var selectedFolderURL: URL?
-    @State private var imageGalleryViewModel: ImageGalleryViewModel
     @State private var isImageViewerActive = false
     @State private var currentLoadingTaskID: UUID?
     @FocusState private var isContentViewFocused: Bool
-    
-    @State private var contentViewModel = ContentViewModel()
-    
-    init() {
-        let dependencies = DependencyContainer.shared
-        self._imageGalleryViewModel = State(initialValue: ImageGalleryViewModel(dependencies: dependencies))
-    }
-    
+
+    private var imageGalleryViewModel: ImageGalleryViewModel { session.gallery }
+
     var body: some View {
         ZStack {
             if isImageViewerActive, selectedFolderURL != nil {
@@ -75,14 +74,14 @@ struct ContentView: View {
     // MARK: - Subviews
     
     private var folderSelectionView: some View {
-        FolderSelectionView { url in
+        FolderSelectionView(settingsManager: session.settingsManager) { url in
             handleFolderSelection(url)
         }
         .transition(.opacity)
     }
     
     private var imageGalleryView: some View {
-        ImageGalleryView(viewModel: imageGalleryViewModel)
+        ImageGalleryView(session: session)
             .transition(.opacity)
     }
     
@@ -212,7 +211,13 @@ struct ContentView: View {
     }
 }
 
+#if DEBUG
 #Preview {
-    ContentView()
-        .frame(width: 800, height: 600)
+    let dependencies = MockDependencyContainer()
+    ContentView(
+        session: ViewerSession(dependencies: dependencies),
+        contentViewModel: ContentViewModel(settingsManager: dependencies.settingsManager)
+    )
+    .frame(width: 800, height: 600)
 }
+#endif

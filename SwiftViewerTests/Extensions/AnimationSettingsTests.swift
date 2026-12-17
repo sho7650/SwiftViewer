@@ -19,7 +19,7 @@ final class AnimationSettingsTests: XCTestCase, @unchecked Sendable {
     override func setUp() {
         super.setUp()
         MainActor.assumeIsolated {
-            mockContainer = MockDependencyContainer()
+            mockContainer = MockDependencyContainer(settingsManager: makeIsolatedSettings())
         }
     }
     

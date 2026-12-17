@@ -12,20 +12,20 @@ protocol DependencyContainerProtocol {
     var fileManagerService: FileManagerServiceProtocol { get }
     var imagePipeline: ImagePipelineProtocol { get }
     var settingsManager: SettingsManager { get }
-    var slideShowService: SlideShowServiceProtocol { get }
+
+    /// A new slideshow timer; each slideshow owns its own.
+    func makeSlideShowService() -> SlideShowServiceProtocol
 }
 
-/// The production composition root, created once and used from the main actor.
+/// The production services, created once by `SwiftViewerApp` (the composition root)
+/// and passed down through initialisers.
 @MainActor
 final class DependencyContainer: DependencyContainerProtocol {
-    static let shared = DependencyContainer()
-
     let fileManagerService: FileManagerServiceProtocol
     let settingsManager: SettingsManager
     let imagePipeline: ImagePipelineProtocol
 
-    private init() {
-        let settings = SettingsManager()
+    init(settingsManager settings: SettingsManager = SettingsManager()) {
         self.fileManagerService = FileManagerService()
         self.settingsManager = settings
         self.imagePipeline = ImagePipeline(
@@ -34,7 +34,7 @@ final class DependencyContainer: DependencyContainerProtocol {
         )
     }
 
-    lazy var slideShowService: SlideShowServiceProtocol = {
+    func makeSlideShowService() -> SlideShowServiceProtocol {
         SlideShowService()
-    }()
+    }
 }

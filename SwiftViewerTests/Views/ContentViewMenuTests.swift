@@ -27,7 +27,10 @@ final class ContentViewMenuTests: XCTestCase, @unchecked Sendable {
             UserDefaults().removePersistentDomain(forName: Self.suiteName)
             isolatedSettings = SettingsManager(userDefaults: UserDefaults(suiteName: Self.suiteName)!)
             contentViewModel = ContentViewModel(settingsManager: isolatedSettings)
-            contentView = ContentView()
+            contentView = ContentView(
+                session: ViewerSession(dependencies: MockDependencyContainer(settingsManager: isolatedSettings)),
+                contentViewModel: contentViewModel
+            )
         }
     }
     
@@ -46,6 +49,12 @@ final class ContentViewMenuTests: XCTestCase, @unchecked Sendable {
     func test_contentView_initialization() {
         XCTAssertNotNil(contentView)
         XCTAssertNotNil(contentView.body)
+    }
+
+    func test_contentView_usesTheInjectedDependencies() {
+        XCTAssertTrue(contentView.contentViewModel === contentViewModel)
+        XCTAssertTrue(contentView.session.settingsManager === isolatedSettings,
+                      "the view must not reach for app-wide settings")
     }
     
     // MARK: - ContentViewModel Tests

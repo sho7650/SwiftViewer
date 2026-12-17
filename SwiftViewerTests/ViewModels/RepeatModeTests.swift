@@ -26,10 +26,10 @@ final class RepeatModeTests: XCTestCase, @unchecked Sendable {
     override func setUp() {
         super.setUp()
         MainActor.assumeIsolated {
-            mockContainer = MockDependencyContainer()
+            mockContainer = MockDependencyContainer(settingsManager: makeIsolatedSettings(tag: ".container"))
             mockNavigator = MockImageNavigator()
             slideShowViewModel = SlideShowViewModel(
-                slideShowService: mockContainer.slideShowService,
+                slideShowService: MockSlideShowService(),
                 imageNavigator: mockNavigator,
                 settingsManager: mockContainer.settingsManager
             )
@@ -82,7 +82,7 @@ final class RepeatModeTests: XCTestCase, @unchecked Sendable {
 
         // A new view model backed by the same settings manager reads the persisted value.
         let newViewModel = SlideShowViewModel(
-            slideShowService: mockContainer.slideShowService,
+            slideShowService: MockSlideShowService(),
             imageNavigator: mockNavigator,
             settingsManager: mockContainer.settingsManager
         )
@@ -180,9 +180,9 @@ final class RepeatModeTests: XCTestCase, @unchecked Sendable {
     /// Regression: toggling repeat from the player bar left ContentViewModel stale,
     /// so the next ⌘R wrote the value that was already set and appeared to do nothing.
     func test_toggleRepeat_afterPlayerBarToggle_flipsSharedSettingBack() {
-        let settings = SettingsManager.inMemory()
+        let settings = makeIsolatedSettings(tag: ".shared")
         let playerBar = SlideShowViewModel(
-            slideShowService: mockContainer.slideShowService,
+            slideShowService: MockSlideShowService(),
             imageNavigator: mockNavigator,
             settingsManager: settings
         )
@@ -199,9 +199,9 @@ final class RepeatModeTests: XCTestCase, @unchecked Sendable {
     }
 
     func test_isRepeatEnabled_reflectsSettingsWrittenElsewhere() {
-        let settings = SettingsManager.inMemory()
+        let settings = makeIsolatedSettings(tag: ".shared")
         let playerBar = SlideShowViewModel(
-            slideShowService: mockContainer.slideShowService,
+            slideShowService: MockSlideShowService(),
             imageNavigator: mockNavigator,
             settingsManager: settings
         )
@@ -240,7 +240,7 @@ final class RepeatModeTests: XCTestCase, @unchecked Sendable {
     
     func test_contentViewModel_toggleRepeat_is_seen_by_player_bar() {
         let playerBar = SlideShowViewModel(
-            slideShowService: mockContainer.slideShowService,
+            slideShowService: MockSlideShowService(),
             imageNavigator: mockNavigator,
             settingsManager: isolatedSettings
         )

@@ -10,8 +10,12 @@ import Foundation
 
 @MainActor
 final class MockSlideShowService: SlideShowServiceProtocol {
-    var isRunning: Bool = false
     var currentInterval: TimeInterval?
+    /// How many times a timer was started successfully, so tests can see a restart.
+    private(set) var startCount = 0
+
+    /// Test helper: whether a timer is scheduled.
+    var isRunning: Bool { mockAction != nil }
 
     private var mockAction: (@MainActor () -> Void)?
     private var shouldFailStart: Bool = false
@@ -26,14 +30,13 @@ final class MockSlideShowService: SlideShowServiceProtocol {
             return .failure(.invalidInterval(interval))
         }
 
-        isRunning = true
+        startCount += 1
         currentInterval = interval
         mockAction = action
         return .success(())
     }
     
     func stopTimer() {
-        isRunning = false
         currentInterval = nil
         mockAction = nil
     }

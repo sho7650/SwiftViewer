@@ -13,10 +13,8 @@ final class MockDependencyContainer: DependencyContainerProtocol {
     var fileManagerService: FileManagerServiceProtocol
     var imagePipeline: ImagePipelineProtocol
     var settingsManager: SettingsManager
-
-    lazy var slideShowService: SlideShowServiceProtocol = {
-        MockSlideShowService()
-    }()
+    /// Every slideshow service handed out, oldest first, so tests can inspect them.
+    private(set) var madeSlideShowServices: [MockSlideShowService] = []
 
     init(
         fileManagerService: FileManagerServiceProtocol = MockFileManagerService(),
@@ -26,6 +24,12 @@ final class MockDependencyContainer: DependencyContainerProtocol {
         self.fileManagerService = fileManagerService
         self.imagePipeline = imagePipeline
         self.settingsManager = settingsManager
+    }
+
+    func makeSlideShowService() -> SlideShowServiceProtocol {
+        let service = MockSlideShowService()
+        madeSlideShowServices.append(service)
+        return service
     }
 }
 #endif

@@ -25,7 +25,7 @@ final class ImageGalleryViewModelTests: XCTestCase, @unchecked Sendable {
         MainActor.assumeIsolated {
             mockFileManagerService = MockFileManagerService()
             mockImagePipeline = MockImagePipeline()
-            mockSettingsManager = SettingsManager.inMemory()
+            mockSettingsManager = makeIsolatedSettings()
             mockContainer = MockDependencyContainer(
                 fileManagerService: mockFileManagerService,
                 imagePipeline: mockImagePipeline,
