@@ -156,16 +156,20 @@ struct ImageGalleryView: View {
         .padding()
     }
     
+    private var imageContentMode: ContentMode {
+        settingsManager.displayMode == .fit ? .fit : .fill
+    }
+
     private func imageDisplayView(_ image: NSImage) -> some View {
         Group {
             if let currentImageFile = viewModel.currentImageFile, currentImageFile.isAnimated {
-                SimpleAnimatedImageView(url: currentImageFile.url)
+                SimpleAnimatedImageView(url: currentImageFile.url, stillImage: image, contentMode: imageContentMode)
                     .id(currentImageFile.url.absoluteString)
             } else {
                 let imageId = viewModel.currentImageFile?.url.absoluteString ?? "static-image"
                 Image(nsImage: image)
                     .resizable()
-                    .aspectRatio(contentMode: settingsManager.displayMode == .fit ? .fit : .fill)
+                    .aspectRatio(contentMode: imageContentMode)
                     .clipped()
                     .id(imageId)
             }
