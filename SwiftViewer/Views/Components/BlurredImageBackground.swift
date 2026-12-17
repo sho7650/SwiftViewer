@@ -7,70 +7,44 @@
 
 import SwiftUI
 
-/// A SwiftUI view that displays a blurred version of an image as a background
-/// Used to fill non-image areas in the image gallery with a blurred representation
+/// Fills the areas the image does not cover with a blurred copy of it.
+///
+/// Pass the small backdrop copy (`ImageGalleryViewModel.backdropImage`), not the full
+/// image: the blur hides the missing detail, and the GPU blurs far fewer pixels on
+/// every frame of a transition.
 struct BlurredImageBackground: View {
-    
-    // MARK: - Properties
-    
-    /// The image to blur and display as background, nil shows transparent background
+    /// The image to blur; `nil` draws nothing.
     let image: NSImage?
-    
-    /// Blur radius - higher values create more diffuse blur effect
+    /// Higher values give a softer, more diffuse backdrop.
     let blurRadius: CGFloat
-    
-    /// Background opacity - controls how prominent the blur effect is
+    /// How strongly the backdrop shows over the black window behind it.
     let backgroundOpacity: Double
-    
-    // MARK: - Initialization
-    
-    init(
-        image: NSImage?,
-        blurRadius: CGFloat = 20.0,
-        backgroundOpacity: Double = 0.3
-    ) {
-        self.image = image
-        self.blurRadius = blurRadius
-        self.backgroundOpacity = backgroundOpacity
-    }
-    
-    // MARK: - Body
-    
+
     var body: some View {
-        if let image = image {
+        if let image {
             Image(nsImage: image)
                 .resizable()
                 .aspectRatio(contentMode: .fill)
-                .blur(radius: blurRadius)
+                // Opaque: the edges stay filled instead of fading to transparent.
+                .blur(radius: blurRadius, opaque: true)
                 .opacity(backgroundOpacity)
                 .clipped()
-                .drawingGroup() // Optimize rendering performance for blur effects
-                .allowsHitTesting(false) // Background shouldn't intercept touch events
+                .drawingGroup()
+                .allowsHitTesting(false)
         } else {
             Color.clear
         }
     }
 }
 
-// MARK: - Preview
-
+#if DEBUG
 #Preview("With Image") {
-    let testImage = NSImage(size: NSSize(width: 300, height: 200))
-    testImage.lockFocus()
-    
-    // Create a colorful gradient for preview
-    let gradient = NSGradient(colors: [.blue, .purple, .red])
-    gradient?.draw(in: NSRect(origin: .zero, size: NSSize(width: 300, height: 200)), angle: 45)
-    
-    testImage.unlockFocus()
-    
-    return BlurredImageBackground(image: testImage)
-        .frame(width: 400, height: 300)
-        .background(Color.black)
+    BlurredImageBackground(
+        image: PreviewFixtures.gradientImage,
+        blurRadius: SettingsDefaults.blurRadius,
+        backgroundOpacity: SettingsDefaults.blurOpacity
+    )
+    .frame(width: 400, height: 300)
+    .background(Color.black)
 }
-
-#Preview("Without Image") {
-    BlurredImageBackground(image: nil)
-        .frame(width: 400, height: 300)
-        .background(Color.black)
-}
+#endif

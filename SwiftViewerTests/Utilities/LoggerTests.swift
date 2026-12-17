@@ -153,6 +153,14 @@ final class LoggerTests: XCTestCase {
         XCTAssertEqual(LogLevel.error.prefix, "[ERROR]", "Error level should have correct prefix")
     }
 
+    func test_logLevel_allCases_areOrderedByPriority() {
+        XCTAssertEqual(LogLevel.allCases, [.debug, .info, .warning, .error])
+    }
+
+    func test_logLevel_displayName_values() {
+        XCTAssertEqual(LogLevel.allCases.map(\.displayName), ["Debug", "Info", "Warning", "Error"])
+    }
+
     
     // MARK: - LogLevel Filtering Tests
 

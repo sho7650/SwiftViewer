@@ -17,6 +17,8 @@ final class ImageGalleryViewModel {
     // MARK: - Observable Properties
     
     var currentImage: NSImage?
+    /// A small copy of `currentImage` for the blurred backdrop; `nil` whenever `currentImage` is.
+    var backdropImage: NSImage?
     var currentImageFile: ImageFile?
     var imageFiles: [ImageFile] = []
     var currentIndex: Int = 0
@@ -85,6 +87,7 @@ final class ImageGalleryViewModel {
                 schedulePreload()
             } else {
                 currentImage = nil
+                backdropImage = nil
                 currentImageFile = nil
                 logger.warning("No image files found in folder: \(Logger.sanitizePath(url))")
             }
@@ -197,6 +200,8 @@ final class ImageGalleryViewModel {
             logger.debug("Loading image: \(imageFile.fileName)")
             let decoded = try await imagePipeline.image(for: imageFile.url, target: decodeTarget)
 
+            let backdrop = await Self.makeBackdrop(from: decoded)
+
             // Ignore results for a navigation that has since moved on or been cancelled.
             guard !Task.isCancelled, currentIndex == requestedIndex else { return }
 
@@ -204,6 +209,7 @@ final class ImageGalleryViewModel {
             withAnimation(.fromSettings(.transition)) {
                 self.currentImageFile = imageFile
                 self.currentImage = image
+                self.backdropImage = backdrop.map { NSImage(cgImage: $0.cgImage, size: .zero) }
             }
         } catch is CancellationError {
             // Superseded by a newer navigation or a folder change: not an error.
@@ -215,7 +221,15 @@ final class ImageGalleryViewModel {
             // Keep the file in step with the index so the overlay names the image that failed.
             self.currentImageFile = imageFile
             self.currentImage = nil
+            self.backdropImage = nil
         }
+    }
+
+    /// Downscales off the main thread, once per displayed image.
+    private nonisolated static func makeBackdrop(from decoded: DecodedImage) async -> DecodedImage? {
+        await Task.detached(priority: .userInitiated) {
+            BackdropDownscaler.downscale(decoded.cgImage).map(DecodedImage.init(cgImage:))
+        }.value
     }
 
     /// Preloads a forward-biased window of neighbours around the current index.

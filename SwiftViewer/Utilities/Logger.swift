@@ -8,7 +8,7 @@
 import Foundation
 import os.log
 
-enum LogLevel: Int {
+enum LogLevel: Int, CaseIterable {
     case debug = 0
     case info = 1
     case warning = 2
@@ -20,6 +20,16 @@ enum LogLevel: Int {
         case .info: return "[INFO]"
         case .warning: return "[WARNING]"
         case .error: return "[ERROR]"
+        }
+    }
+
+    /// Name shown in the Settings window.
+    var displayName: String {
+        switch self {
+        case .debug: return "Debug"
+        case .info: return "Info"
+        case .warning: return "Warning"
+        case .error: return "Error"
         }
     }
 }
