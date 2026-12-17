@@ -8,23 +8,24 @@
 import XCTest
 @testable import SwiftViewer
 
+@MainActor
 final class SettingsManagerTests: XCTestCase {
     
     var sut: SettingsManager!
     var mockUserDefaults: UserDefaults!
     
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         mockUserDefaults = UserDefaults(suiteName: "com.swiftviewer.tests")!
         mockUserDefaults.removePersistentDomain(forName: "com.swiftviewer.tests")
         sut = SettingsManager(userDefaults: mockUserDefaults)
     }
     
-    override func tearDown() {
+    override func tearDown() async throws {
         mockUserDefaults.removePersistentDomain(forName: "com.swiftviewer.tests")
         sut = nil
         mockUserDefaults = nil
-        super.tearDown()
+        try await super.tearDown()
     }
     
     // MARK: - SlideShow Interval Tests
@@ -54,6 +55,7 @@ final class SettingsManagerTests: XCTestCase {
     
     func test_slideShowInterval_handlesZeroValue() {
         mockUserDefaults.set(0.0, forKey: "slideShowInterval")
+        sut = SettingsManager(userDefaults: mockUserDefaults) // settings load at init
         
         let interval = sut.slideShowInterval
         
@@ -62,6 +64,7 @@ final class SettingsManagerTests: XCTestCase {
     
     func test_slideShowInterval_handlesNegativeValue() {
         mockUserDefaults.set(-1.0, forKey: "slideShowInterval")
+        sut = SettingsManager(userDefaults: mockUserDefaults) // settings load at init
         
         let interval = sut.slideShowInterval
         
@@ -121,6 +124,7 @@ final class SettingsManagerTests: XCTestCase {
     
     func test_slideShowInterval_handlesUserDefaultsDirectModification() {
         mockUserDefaults.set(12.5, forKey: "slideShowInterval")
+        sut = SettingsManager(userDefaults: mockUserDefaults) // settings load at init
         
         let interval = sut.slideShowInterval
         
@@ -294,6 +298,7 @@ final class SettingsManagerTests: XCTestCase {
         ]
         for (string, expected) in stored {
             mockUserDefaults.set(string, forKey: SettingsKeys.sortType)
+            sut = SettingsManager(userDefaults: mockUserDefaults) // settings load at init
             XCTAssertEqual(sut.sortType, expected, "Stored string \(string)")
         }
     }
@@ -306,6 +311,7 @@ final class SettingsManagerTests: XCTestCase {
 
     func test_sortType_fallsBackToDefault_withUnknownString() {
         mockUserDefaults.set("bogus", forKey: SettingsKeys.sortType)
+        sut = SettingsManager(userDefaults: mockUserDefaults) // settings load at init
 
         XCTAssertEqual(sut.sortType, SettingsDefaults.sortType)
     }
@@ -347,38 +353,10 @@ final class SettingsManagerTests: XCTestCase {
     func test_transitionType_fallsBackToDefault_withInvalidRawValue() {
         // Manually set invalid raw value
         mockUserDefaults.set("invalidTransitionType", forKey: "transitionType")
+        sut = SettingsManager(userDefaults: mockUserDefaults) // settings load at init
         
         let transitionType = sut.transitionType
         
         XCTAssertEqual(transitionType, .crossDissolve, "Should fall back to default when invalid raw value is stored")
-    }
-    
-    // MARK: - Mock Settings Manager Tests
-    
-    func test_mockSettingsManager_hasCorrectDefaultInterval() {
-        let mockSettings = MockSettingsManager()
-        
-        XCTAssertEqual(mockSettings.slideShowInterval, 10.0, "Mock should have correct default interval")
-    }
-    
-    func test_mockSettingsManager_allowsIntervalModification() {
-        let mockSettings = MockSettingsManager()
-        
-        mockSettings.slideShowInterval = 20.0
-        
-        XCTAssertEqual(mockSettings.slideShowInterval, 20.0, "Mock should allow interval modification")
-    }
-    
-    func test_mockSettingsManager_hasCorrectDefaultNewProperties() {
-        let mockSettings = MockSettingsManager()
-        
-        XCTAssertEqual(mockSettings.autoHideDelay, 3.0)
-        XCTAssertEqual(mockSettings.animationDurations, SettingsDefaults.animationDurations)
-        XCTAssertEqual(mockSettings.animationDurations[.transition], 0.3)
-        XCTAssertEqual(mockSettings.blurRadius, 20.0)
-        XCTAssertEqual(mockSettings.blurOpacity, 0.3)
-        XCTAssertEqual(mockSettings.loggingLevel, .info)
-        XCTAssertEqual(mockSettings.windowPosition, .normal)
-        XCTAssertEqual(mockSettings.transitionType, .crossDissolve)
     }
 }

@@ -11,11 +11,10 @@ import Observation
 
 struct ImageGalleryView: View {
     var viewModel: ImageGalleryViewModel
-    private let settingsManager: SettingsManagerProtocol
+    private let settingsManager: SettingsManager
     @State private var slideShowViewModel: SlideShowViewModel
     @State private var autoHideManager: AutoHideControlsManager
     @State private var transitionManager: TransitionManager
-    @State private var currentTransitionType: TransitionType
     @State private var currentDisplayMode: DisplayMode = .fit
     @FocusState private var isFocused: Bool
     
@@ -26,9 +25,8 @@ struct ImageGalleryView: View {
     @State private var isRightKeyPressed = false
     @State private var isSpaceKeyPressed = false
     
-    /// Check if debug overlay is enabled from UserDefaults
     private var isDebugModeEnabled: Bool {
-        UserDefaults.standard.bool(forKey: SettingsKeys.debugLoggingEnabled)
+        settingsManager.debugLoggingEnabled
     }
     
     init(viewModel: ImageGalleryViewModel) {
@@ -46,7 +44,6 @@ struct ImageGalleryView: View {
             settingsManager: dependencies.settingsManager
         ))
         self._transitionManager = State(initialValue: TransitionManager())
-        self._currentTransitionType = State(initialValue: dependencies.settingsManager.transitionType)
     }
     
     var body: some View {
@@ -114,13 +111,8 @@ struct ImageGalleryView: View {
             slideShowViewModel.stopSlideShow()
             autoHideManager.cleanupTimer()
         }
-        .onReceive(NotificationCenter.default.publisher(for: .slideShowIntervalChanged)) { _ in
+        .onChange(of: settingsManager.slideShowInterval) {
             slideShowViewModel.updateIntervalIfRunning()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .transitionTypeChanged)) { notification in
-            if let newTransitionType = notification.object as? TransitionType {
-                currentTransitionType = newTransitionType
-            }
         }
         .onReceive(NotificationCenter.default.publisher(for: .displayModeChanged)) { notification in
             if let newDisplayMode = notification.object as? DisplayMode {
@@ -203,7 +195,7 @@ struct ImageGalleryView: View {
                 }
             }
         }
-        .transition(transitionManager.createTransition(for: currentTransitionType, duration: settingsManager.animationDuration(for: .transition)))
+        .transition(transitionManager.createTransition(for: settingsManager.transitionType, duration: settingsManager.animationDuration(for: .transition)))
     }
     
     private var imageInfoOverlay: some View {

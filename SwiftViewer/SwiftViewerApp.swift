@@ -9,26 +9,23 @@ import SwiftUI
 
 @main
 struct SwiftViewerApp: App {
-    @State private var isShowingSettings = false
+    private let settingsManager = DependencyContainer.shared.settingsManager
 
     init() {
         // Wire the animation-duration provider to the shared settings once at launch.
-        AnimationDurationProvider.configure(with: DependencyContainer.shared.settingsManager)
+        AnimationDurationProvider.configure(with: settingsManager)
     }
 
     var body: some Scene {
         WindowGroup {
             ContentView()
                 .windowFullScreenBehavior(.enabled)
-                .sheet(isPresented: $isShowingSettings) {
-                    SettingsView()
-                }
                 .onAppear {
                     // Establish window reference and initialize window position
                     DispatchQueue.main.async {
                         if let window = NSApp.keyWindow ?? NSApp.windows.first {
                             WindowController.shared.setWindow(window)
-                            let savedPosition = DependencyContainer.shared.settingsManager.windowPosition
+                            let savedPosition = settingsManager.windowPosition
                             WindowController.shared.setWindowLevel(savedPosition)
                             Logger.shared.info("[SwiftViewerApp] Window initialized with position: \(savedPosition)")
                         } else {
@@ -41,13 +38,10 @@ struct SwiftViewerApp: App {
         .windowManagerRole(.principal)
         .commands {
             MenuCommands()
-            
-            CommandGroup(replacing: .appSettings) {
-                Button("Preferences...") {
-                    isShowingSettings = true
-                }
-                .keyboardShortcut(",", modifiers: .command)
-            }
+        }
+
+        Settings {
+            SettingsView(settings: settingsManager)
         }
     }
 }

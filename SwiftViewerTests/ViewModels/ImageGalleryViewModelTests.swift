@@ -17,7 +17,7 @@ final class ImageGalleryViewModelTests: XCTestCase, @unchecked Sendable {
     var sut: ImageGalleryViewModel!
     var mockFileManagerService: MockFileManagerService!
     var mockImagePipeline: MockImagePipeline!
-    var mockSettingsManager: MockSettingsManager!
+    var mockSettingsManager: SettingsManager!
     var mockContainer: MockDependencyContainer!
 
     override func setUp() {
@@ -25,7 +25,7 @@ final class ImageGalleryViewModelTests: XCTestCase, @unchecked Sendable {
         MainActor.assumeIsolated {
             mockFileManagerService = MockFileManagerService()
             mockImagePipeline = MockImagePipeline()
-            mockSettingsManager = MockSettingsManager()
+            mockSettingsManager = SettingsManager.inMemory()
             mockContainer = MockDependencyContainer(
                 fileManagerService: mockFileManagerService,
                 imagePipeline: mockImagePipeline,

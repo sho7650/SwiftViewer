@@ -15,13 +15,13 @@ import SwiftUI
 final class MenuCommandsTests: XCTestCase, @unchecked Sendable {
     
     var contentViewModel: ContentViewModel!
-    var mockSettingsManager: MockSettingsManager!
+    var mockSettingsManager: SettingsManager!
     
     override func setUp() {
         super.setUp()
         MainActor.assumeIsolated {
             // Create mock settings manager
-            mockSettingsManager = MockSettingsManager()
+            mockSettingsManager = SettingsManager.inMemory()
 
             // Create content view model with mock settings
             contentViewModel = ContentViewModel(settingsManager: mockSettingsManager)
@@ -143,8 +143,7 @@ final class MenuCommandsTests: XCTestCase, @unchecked Sendable {
         let names: [Notification.Name] = [
             .sortTypeChanged,
             .displayModeChanged,
-            .repeatModeChanged,
-            .slideShowIntervalChanged
+            .repeatModeChanged
         ]
         
         let uniqueNames = Set(names.map { $0.rawValue })

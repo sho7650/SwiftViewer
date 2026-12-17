@@ -22,11 +22,11 @@ final class ContentViewModel {
     
     // MARK: - Dependencies
     
-    private var settingsManager: SettingsManagerProtocol
+    private let settingsManager: SettingsManager
     
     // MARK: - Initialization
     
-    init(settingsManager: SettingsManagerProtocol = DependencyContainer.shared.settingsManager) {
+    init(settingsManager: SettingsManager = DependencyContainer.shared.settingsManager) {
         self.settingsManager = settingsManager
         
         // Initialize from settings

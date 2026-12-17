@@ -8,6 +8,7 @@
 import XCTest
 @testable import SwiftViewer
 
+@MainActor
 final class DependencyContainerTests: XCTestCase {
 
     // MARK: - Singleton Tests
@@ -33,12 +34,6 @@ final class DependencyContainerTests: XCTestCase {
         XCTAssertTrue(service is ImagePipeline)
     }
 
-    func test_settingsManager_returnsCorrectType() {
-        let service = DependencyContainer.shared.settingsManager
-
-        XCTAssertTrue(service is SettingsManager)
-    }
-
     // MARK: - Mock Container Tests
 
     func test_mockContainer_usesDefaultMocks() {
@@ -46,11 +41,12 @@ final class DependencyContainerTests: XCTestCase {
 
         XCTAssertTrue(mock.fileManagerService is MockFileManagerService)
         XCTAssertTrue(mock.imagePipeline is MockImagePipeline)
-        XCTAssertTrue(mock.settingsManager is MockSettingsManager)
+        XCTAssertFalse(mock.settingsManager === DependencyContainer.shared.settingsManager,
+                       "Mock container must not share the app's real settings")
     }
 
     func test_mockContainer_acceptsCustomServices() {
-        let customSettings = MockSettingsManager()
+        let customSettings = SettingsManager.inMemory()
         customSettings.slideShowInterval = 42.0
 
         let mock = MockDependencyContainer(settingsManager: customSettings)

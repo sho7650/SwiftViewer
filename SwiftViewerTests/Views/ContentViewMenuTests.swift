@@ -107,7 +107,7 @@ final class ContentViewMenuTests: XCTestCase, @unchecked Sendable {
     
     func test_menu_sort_integration_with_settings() {
         // Get the settings manager
-        let settingsManager: SettingsManagerProtocol = isolatedSettings
+        let settingsManager: SettingsManager = isolatedSettings
         let initialSort = settingsManager.sortType
         
         // Update sort through content view model
@@ -134,7 +134,7 @@ final class ContentViewMenuTests: XCTestCase, @unchecked Sendable {
             XCTAssertEqual(contentViewModel.currentSortType, sortType)
             
             // Verify persistence
-            let settingsManager: SettingsManagerProtocol = isolatedSettings
+            let settingsManager: SettingsManager = isolatedSettings
             XCTAssertEqual(settingsManager.sortType, sortType)
         }
     }

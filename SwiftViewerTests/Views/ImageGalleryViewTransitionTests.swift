@@ -7,6 +7,8 @@
 
 import XCTest
 import SwiftUI
+import Observation
+import Synchronization
 @testable import SwiftViewer
 
 // XCTest runs setUp, each test and tearDown on the main thread, so the fixtures are
@@ -16,12 +18,12 @@ final class ImageGalleryViewTransitionTests: XCTestCase, @unchecked Sendable {
     
     var mockContainer: MockDependencyContainer!
     var viewModel: ImageGalleryViewModel!
-    var mockSettingsManager: MockSettingsManager!
+    var mockSettingsManager: SettingsManager!
     
     override func setUp() {
         super.setUp()
         MainActor.assumeIsolated {
-            let settings = MockSettingsManager()
+            let settings = SettingsManager.inMemory()
             mockSettingsManager = settings
             mockContainer = MockDependencyContainer(settingsManager: settings)
             viewModel = ImageGalleryViewModel(dependencies: mockContainer)
@@ -84,11 +86,15 @@ final class ImageGalleryViewTransitionTests: XCTestCase, @unchecked Sendable {
         mockSettingsManager.transitionType = .crossDissolve
         _ = ImageGalleryView(viewModel: viewModel)
         
-        // When: Transition type changes via notification
+        let observedChange = Mutex(false)
+        withObservationTracking({ _ = mockSettingsManager.transitionType },
+                                onChange: { observedChange.withLock { $0 = true } })
+
+        // When: Transition type changes in settings
         mockSettingsManager.transitionType = .zoomIn
-        NotificationCenter.default.post(name: .transitionTypeChanged, object: TransitionType.zoomIn)
-        
-        // Then: View should handle the notification properly
+
+        // Then: Views reading the setting are told to re-render with the new value
+        XCTAssertTrue(observedChange.withLock { $0 }, "Views reading transitionType should be invalidated")
         XCTAssertEqual(mockSettingsManager.transitionType, .zoomIn, "Should update transition type")
     }
     
@@ -129,8 +135,7 @@ final class ImageGalleryViewTransitionTests: XCTestCase, @unchecked Sendable {
             mockSettingsManager.animationDurations[.transition] = duration
             
             // Then: Animation.fromSettings should use this duration
-            let settingsManager = mockSettingsManager as SettingsManagerProtocol
-            let actualDuration = settingsManager.animationDurations[.transition] ?? AnimationType.transition.defaultDuration
+            let actualDuration = mockSettingsManager.animationDuration(for: .transition)
             
             XCTAssertEqual(actualDuration, duration, "Animation.fromSettings should use settings duration: \(duration)")
         }

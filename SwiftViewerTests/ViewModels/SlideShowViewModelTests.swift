@@ -17,14 +17,14 @@ final class SlideShowViewModelTests: XCTestCase, @unchecked Sendable {
     var sut: SlideShowViewModel!
     var mockSlideShowService: MockSlideShowService!
     var mockImageGalleryViewModel: MockImageGalleryViewModel!
-    var mockSettingsManager: MockSettingsManager!
+    var mockSettingsManager: SettingsManager!
     
     override func setUp() {
         super.setUp()
         MainActor.assumeIsolated {
             mockSlideShowService = MockSlideShowService()
             mockImageGalleryViewModel = MockImageGalleryViewModel()
-            mockSettingsManager = MockSettingsManager()
+            mockSettingsManager = SettingsManager.inMemory()
             sut = SlideShowViewModel(
                 slideShowService: mockSlideShowService,
                 imageNavigator: mockImageGalleryViewModel,

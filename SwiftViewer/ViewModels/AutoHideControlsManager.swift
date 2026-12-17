@@ -23,7 +23,7 @@ class AutoHideControlsManager {
 
     // Dependencies for state checking
     private weak var imageGalleryViewModel: ImageGalleryViewModel?
-    private let settingsManager: SettingsManagerProtocol
+    private let settingsManager: SettingsManager
 
     /// The auto-hide delay, sourced live from settings (1–60s).
     private var autoHideDelay: TimeInterval {
@@ -34,7 +34,7 @@ class AutoHideControlsManager {
 
     init(
         imageGalleryViewModel: ImageGalleryViewModel?,
-        settingsManager: SettingsManagerProtocol = DependencyContainer.shared.settingsManager
+        settingsManager: SettingsManager = DependencyContainer.shared.settingsManager
     ) {
         self.imageGalleryViewModel = imageGalleryViewModel
         self.settingsManager = settingsManager

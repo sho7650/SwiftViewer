@@ -14,12 +14,12 @@ import XCTest
 final class ContentViewModelTests: XCTestCase, @unchecked Sendable {
 
     var sut: ContentViewModel!
-    var mockSettings: MockSettingsManager!
+    var mockSettings: SettingsManager!
 
     override func setUp() {
         super.setUp()
         MainActor.assumeIsolated {
-            mockSettings = MockSettingsManager()
+            mockSettings = SettingsManager.inMemory()
             sut = ContentViewModel(settingsManager: mockSettings)
         }
     }

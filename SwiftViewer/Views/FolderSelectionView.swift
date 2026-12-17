@@ -10,11 +10,20 @@ import SwiftUI
 struct FolderSelectionView: View {
     let onFolderSelected: (URL) -> Void
     
+    private let settingsManager: SettingsManager
+
     @State private var isDragOver = false
-    
-    /// Check if debug overlay is enabled from UserDefaults
+
+    init(
+        settingsManager: SettingsManager = DependencyContainer.shared.settingsManager,
+        onFolderSelected: @escaping (URL) -> Void
+    ) {
+        self.settingsManager = settingsManager
+        self.onFolderSelected = onFolderSelected
+    }
+
     private var isDebugModeEnabled: Bool {
-        UserDefaults.standard.bool(forKey: SettingsKeys.debugLoggingEnabled)
+        settingsManager.debugLoggingEnabled
     }
     
     var body: some View {

@@ -23,7 +23,7 @@ final class SlideShowViewModel {
     
     private let slideShowService: SlideShowServiceProtocol
     private let imageNavigator: ImageGalleryNavigationProtocol
-    private var settingsManager: SettingsManagerProtocol
+    private let settingsManager: SettingsManager
     private let logger = Logger.shared
     
     private var _isRunning: Bool = false
@@ -42,7 +42,7 @@ final class SlideShowViewModel {
     
     init(slideShowService: SlideShowServiceProtocol, 
          imageNavigator: ImageGalleryNavigationProtocol,
-         settingsManager: SettingsManagerProtocol) {
+         settingsManager: SettingsManager) {
         self.slideShowService = slideShowService
         self.imageNavigator = imageNavigator
         self.settingsManager = settingsManager

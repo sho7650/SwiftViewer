@@ -7,350 +7,161 @@
 
 import SwiftUI
 
-extension Notification.Name {
-    static let slideShowIntervalChanged = Notification.Name("slideShowIntervalChanged")
-    static let transitionTypeChanged = Notification.Name("transitionTypeChanged")
-}
-
+/// Content of the app's Settings window. Controls bind straight to `SettingsManager`,
+/// which persists each change and lets every observing view update at once.
 struct SettingsView: View {
-    @State private var settingsManager: SettingsManagerProtocol
-    @State private var slideShowInterval: Double
-    @State private var slideShowIntervalIndex: Double
-    @State private var autoHideDelay: Double
-    @State private var animationDurations: [AnimationType: TimeInterval]
-    @State private var blurRadius: Double
-    @State private var blurOpacity: Double
-    @State private var loggingLevel: LogLevel
-    @State private var debugLoggingEnabled: Bool
-    @State private var transitionType: TransitionType
-    
-    @Environment(\.dismiss) private var dismiss
-    
-    init(settingsManager: SettingsManagerProtocol = DependencyContainer.shared.settingsManager) {
-        self.settingsManager = settingsManager
-        let interval = settingsManager.slideShowInterval
-        self._slideShowInterval = State(initialValue: interval)
-        self._slideShowIntervalIndex = State(initialValue: Double(SlideshowIntervalHelper.indexForInterval(interval)))
-        self._autoHideDelay = State(initialValue: settingsManager.autoHideDelay)
-        self._animationDurations = State(initialValue: settingsManager.animationDurations)
-        self._blurRadius = State(initialValue: settingsManager.blurRadius)
-        self._blurOpacity = State(initialValue: settingsManager.blurOpacity)
-        self._loggingLevel = State(initialValue: settingsManager.loggingLevel)
-        self._debugLoggingEnabled = State(initialValue: settingsManager.debugLoggingEnabled)
-        self._transitionType = State(initialValue: settingsManager.transitionType)
-    }
-    
+    @Bindable var settings: SettingsManager
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            // Header
-            headerSection
-            
-            Divider()
-            
-            // Scrollable content
-            ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    slideshowSection
-                    Divider()
-                    
-                    transitionSection
-                    Divider()
-                    
-                    visualEffectsSection
-                    Divider()
-                    
-                    controlsSection
-                    Divider()
-                    
-                    debugSection
-                }
-                .padding(.vertical, 20)
-            }
-            
-            // Footer
-            footerSection
+        Form {
+            slideshowSection
+            transitionSection
+            visualEffectsSection
+            controlsSection
+            debugSection
         }
-        .padding(24)
+        .formStyle(.grouped)
         .frame(width: 600, height: 500)
-        .onAppear {
-            loadSettings()
-        }
     }
-    
-    // MARK: - Header Section
-    
-    private var headerSection: some View {
-        HStack {
-            Text("Settings")
-                .font(.title2)
-                .fontWeight(.bold)
-            
-            Spacer()
-            
-            Button("Done") {
-                dismiss()
-            }
-            .keyboardShortcut(.defaultAction)
-        }
-        .padding(.bottom, 16)
-    }
-    
+
     // MARK: - Slideshow Section
-    
+
     private var slideshowSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("SLIDESHOW")
-                .font(.headline)
-                .foregroundColor(.primary)
-            
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Slider(value: $slideShowIntervalIndex, in: 0.0...Double(SlideshowIntervalHelper.intervals.count - 1), step: 1.0) {
-                        Text("Slideshow Interval")
-                    }
-                    .frame(maxWidth: 500)
-                    .onChange(of: slideShowIntervalIndex) { _, newIndex in
-                        let snappedIndex = Int(round(newIndex))
-                        let actualInterval = SlideshowIntervalHelper.intervalForIndex(snappedIndex)
-                        slideShowInterval = actualInterval
-                        settingsManager.slideShowInterval = actualInterval
-                        NotificationCenter.default.post(name: .slideShowIntervalChanged, object: nil)
-                    }
-                    
-                    Text(SlideshowIntervalHelper.formatInterval(slideShowInterval))
-                        .font(.system(.caption, design: .monospaced))
-                        .foregroundColor(.secondary)
-                        .frame(width: 60, alignment: .trailing)
+        Section {
+            HStack {
+                Slider(
+                    value: slideShowIntervalIndex,
+                    in: 0.0...Double(SlideshowIntervalHelper.intervals.count - 1),
+                    step: 1.0
+                ) {
+                    Text("Slideshow Interval")
                 }
-                
-                Text("Time between images during slideshow (\(SettingsRanges.describe(SettingsRanges.slideshowInterval, fractionDigits: 0)) seconds)")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .padding(.leading, 100)
-                
-                Toggle("Repeat slideshow", isOn: Binding(
-                    get: { settingsManager.repeatEnabled },
-                    set: { newValue in
-                        settingsManager.repeatEnabled = newValue
-                        // Notify SlideShowViewModel of the change
-                        NotificationCenter.default.post(name: .repeatModeChanged, object: newValue)
-                    }
-                ))
+
+                Text(SlideshowIntervalHelper.formatInterval(settings.slideShowInterval))
+                    .font(.system(.caption, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 60, alignment: .trailing)
             }
+
+            Toggle("Repeat slideshow", isOn: Binding(
+                get: { settings.repeatEnabled },
+                set: { newValue in
+                    settings.repeatEnabled = newValue
+                    // Notify SlideShowViewModel of the change
+                    NotificationCenter.default.post(name: .repeatModeChanged, object: newValue)
+                }
+            ))
+        } header: {
+            Text("Slideshow")
+        } footer: {
+            Text("Time between images during slideshow (\(SettingsRanges.describe(SettingsRanges.slideshowInterval, fractionDigits: 0)) seconds)")
         }
     }
-    
+
     // MARK: - Transition Section
-    
+
     private var transitionSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("IMAGE TRANSITIONS")
-                .font(.headline)
-                .foregroundColor(.primary)
-            
-            VStack(alignment: .leading, spacing: 12) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Transition Effect:")
-                        .font(.subheadline)
-                        .fontWeight(.medium)
-                    
-                    Picker("Transition Type", selection: $transitionType) {
-                        ForEach(TransitionType.allCases, id: \.self) { type in
-                            Text(type.displayName).tag(type)
-                        }
-                    }
-                    .pickerStyle(MenuPickerStyle())
-                    .frame(maxWidth: 300)
-                    .onChange(of: transitionType) { _, newValue in
-                        settingsManager.transitionType = newValue
-                        NotificationCenter.default.post(name: .transitionTypeChanged, object: newValue)
-                    }
+        Section {
+            Picker("Transition Effect", selection: $settings.transitionType) {
+                ForEach(TransitionType.allCases, id: \.self) { type in
+                    Text(type.displayName).tag(type)
                 }
-                
-                Text("Animation effect used when changing images manually or during slideshow")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .padding(.leading, 8)
             }
+            .pickerStyle(.menu)
+        } header: {
+            Text("Image Transitions")
+        } footer: {
+            Text("Animation effect used when changing images manually or during slideshow")
         }
     }
-    
+
     // MARK: - Visual Effects Section
-    
+
     private var visualEffectsSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("VISUAL EFFECTS")
-                .font(.headline)
-                .foregroundColor(.primary)
-            
-            VStack(alignment: .leading, spacing: 12) {
-                // Background Blur
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Background Blur")
-                        .font(.subheadline)
-                        .fontWeight(.medium)
-                    
-                    HStack {
-                        Slider(value: $blurRadius, in: SettingsRanges.blurRadius, step: 1.0) {
-                            Text("Blur Radius")
-                        }
-                        .frame(maxWidth: 500)
-                        .onChange(of: blurRadius) { _, newValue in
-                            settingsManager.blurRadius = newValue
-                        }
-                        
-                        Text(String(format: "%.0f", blurRadius))
-                            .font(.system(.caption, design: .monospaced))
-                            .frame(width: 30, alignment: .trailing)
-                    }
-                    
-                    HStack {
-                        Slider(value: $blurOpacity, in: SettingsRanges.blurOpacity, step: 0.1) {
-                            Text("Blur Opacity")
-                        }
-                        .frame(maxWidth: 500)
-                        .onChange(of: blurOpacity) { _, newValue in
-                            settingsManager.blurOpacity = newValue
-                        }
-                        
-                        Text(String(format: "%.1f", blurOpacity))
-                            .font(.system(.caption, design: .monospaced))
-                            .frame(width: 30, alignment: .trailing)
-                    }
-                }
-                
-                // Animation Speeds
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Animation Speed")
-                        .font(.subheadline)
-                        .fontWeight(.medium)
-                    
-                    ForEach(AnimationType.allCases.filter { $0.isConfigurable }, id: \.self) { type in
-                        HStack {
-                            Slider(
-                                value: bindingForAnimationType(type),
-                                in: type.configurableRange ?? SettingsRanges.animationDuration,
-                                step: 0.1
-                            ) {
-                                Text("\(type.displayName) Duration")
-                            }
-                            .frame(maxWidth: 500)
-                            
-                            Text(String(format: "%.1fs", animationDurations[type] ?? type.defaultDuration))
-                                .font(.system(.caption, design: .monospaced))
-                                .frame(width: 40, alignment: .trailing)
-                        }
-                    }
-                    
-                    Text("Only transition duration is configurable (\(SettingsRanges.describe(SettingsRanges.animationDuration, fractionDigits: 1)) seconds)")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .padding(.leading, 120)
-                }
+        Section {
+            valueSlider("Blur Radius", value: $settings.blurRadius, in: SettingsRanges.blurRadius,
+                        step: 1.0, format: "%.0f", labelWidth: 30)
+            valueSlider("Blur Opacity", value: $settings.blurOpacity, in: SettingsRanges.blurOpacity,
+                        step: 0.1, format: "%.1f", labelWidth: 30)
+
+            ForEach(AnimationType.allCases.filter { $0.isConfigurable }, id: \.self) { type in
+                valueSlider("\(type.displayName) Duration", value: animationDurationBinding(for: type),
+                            in: type.configurableRange ?? SettingsRanges.animationDuration,
+                            step: 0.1, format: "%.1fs", labelWidth: 40)
             }
+        } header: {
+            Text("Visual Effects")
+        } footer: {
+            Text("Only transition duration is configurable (\(SettingsRanges.describe(SettingsRanges.animationDuration, fractionDigits: 1)) seconds)")
         }
     }
-    
+
     // MARK: - Controls Section
-    
+
     private var controlsSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("CONTROLS")
-                .font(.headline)
-                .foregroundColor(.primary)
-            
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Slider(value: $autoHideDelay, in: SettingsRanges.autoHideDelay, step: 1.0) {
-                        Text("Auto-hide Delay")
-                    }
-                    .frame(maxWidth: 500)
-                    .onChange(of: autoHideDelay) { _, newValue in
-                        settingsManager.autoHideDelay = newValue
-                    }
-                    
-                    Text(String(format: "%.1fs", autoHideDelay))
-                        .font(.system(.caption, design: .monospaced))
-                        .frame(width: 50, alignment: .trailing)
-                }
-                
-                Text("Time before controls automatically hide (\(SettingsRanges.describe(SettingsRanges.autoHideDelay, fractionDigits: 1)) seconds)")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .padding(.leading, 120)
-            }
+        Section {
+            valueSlider("Auto-hide Delay", value: $settings.autoHideDelay, in: SettingsRanges.autoHideDelay,
+                        step: 1.0, format: "%.1fs", labelWidth: 50)
+        } header: {
+            Text("Controls")
+        } footer: {
+            Text("Time before controls automatically hide (\(SettingsRanges.describe(SettingsRanges.autoHideDelay, fractionDigits: 1)) seconds)")
         }
     }
-    
+
     // MARK: - Debug Section
-    
+
     private var debugSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("DEBUG")
-                .font(.headline)
-                .foregroundColor(.primary)
-            
-            VStack(alignment: .leading, spacing: 12) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Logging Level:")
-                        .font(.subheadline)
-                        .fontWeight(.medium)
-                    
-                    Picker("Logging Level", selection: $loggingLevel) {
-                        Text("Debug").tag(LogLevel.debug)
-                        Text("Info").tag(LogLevel.info)
-                        Text("Warning").tag(LogLevel.warning)
-                        Text("Error").tag(LogLevel.error)
-                    }
-                    .pickerStyle(SegmentedPickerStyle())
-                    .frame(maxWidth: 300)
-                    .onChange(of: loggingLevel) { _, newValue in
-                        settingsManager.loggingLevel = newValue
-                    }
-                }
-                
-                Toggle("Enable debug overlay", isOn: $debugLoggingEnabled)
-                    .onChange(of: debugLoggingEnabled) { _, newValue in
-                        settingsManager.debugLoggingEnabled = newValue
-                    }
+        Section("Debug") {
+            Picker("Logging Level", selection: $settings.loggingLevel) {
+                Text("Debug").tag(LogLevel.debug)
+                Text("Info").tag(LogLevel.info)
+                Text("Warning").tag(LogLevel.warning)
+                Text("Error").tag(LogLevel.error)
             }
+            .pickerStyle(.segmented)
+
+            Toggle("Enable debug overlay", isOn: $settings.debugLoggingEnabled)
         }
     }
-    
-    // MARK: - Footer Section
-    
-    private var footerSection: some View {
+
+    // MARK: - Helpers
+
+    /// A slider with its current value shown to the right.
+    private func valueSlider(
+        _ title: String,
+        value: Binding<Double>,
+        in range: ClosedRange<Double>,
+        step: Double,
+        format: String,
+        labelWidth: CGFloat
+    ) -> some View {
         HStack {
-            Text("Changes are saved automatically")
-                .font(.caption)
-                .foregroundColor(.secondary)
-            
-            Spacer()
+            Slider(value: value, in: range, step: step) {
+                Text(title)
+            }
+
+            Text(String(format: format, value.wrappedValue))
+                .font(.system(.caption, design: .monospaced))
+                .frame(width: labelWidth, alignment: .trailing)
         }
-        .padding(.top, 16)
     }
-    
-    // MARK: - Helper Methods
-    
-    private func loadSettings() {
-        let interval = settingsManager.slideShowInterval
-        slideShowInterval = interval
-        slideShowIntervalIndex = Double(SlideshowIntervalHelper.indexForInterval(interval))
-        autoHideDelay = settingsManager.autoHideDelay
-        animationDurations = settingsManager.animationDurations
-        blurRadius = settingsManager.blurRadius
-        blurOpacity = settingsManager.blurOpacity
-        loggingLevel = settingsManager.loggingLevel
-        debugLoggingEnabled = settingsManager.debugLoggingEnabled
-        transitionType = settingsManager.transitionType
-    }
-    
-    private func bindingForAnimationType(_ type: AnimationType) -> Binding<Double> {
+
+    /// The slideshow slider moves over preset positions; this maps a position to its interval.
+    private var slideShowIntervalIndex: Binding<Double> {
         Binding(
-            get: { animationDurations[type] ?? type.defaultDuration },
+            get: { Double(SlideshowIntervalHelper.indexForInterval(settings.slideShowInterval)) },
+            set: { newIndex in
+                settings.slideShowInterval = SlideshowIntervalHelper.intervalForIndex(Int(newIndex.rounded()))
+            }
+        )
+    }
+
+    private func animationDurationBinding(for type: AnimationType) -> Binding<Double> {
+        Binding(
+            get: { settings.animationDuration(for: type) },
             set: { newValue in
-                animationDurations[type] = newValue
-                settingsManager.animationDurations = animationDurations
+                settings.animationDurations = settings.animationDurations.merging([type: newValue]) { _, new in new }
             }
         )
     }
@@ -358,6 +169,6 @@ struct SettingsView: View {
 
 #if DEBUG
 #Preview {
-    SettingsView(settingsManager: MockSettingsManager())
+    SettingsView(settings: .inMemory())
 }
 #endif

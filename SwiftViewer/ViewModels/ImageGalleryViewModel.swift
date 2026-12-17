@@ -27,7 +27,7 @@ final class ImageGalleryViewModel {
 
     private let fileManagerService: FileManagerServiceProtocol
     private let imagePipeline: ImagePipelineProtocol
-    private let settingsManager: SettingsManagerProtocol
+    private let settingsManager: SettingsManager
     private let logger = Logger.shared
 
     // Tracks the in-flight display load so rapid navigation can cancel stale work.

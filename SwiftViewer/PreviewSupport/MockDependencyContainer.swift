@@ -8,19 +8,20 @@
 #if DEBUG
 import Foundation
 
+@MainActor
 final class MockDependencyContainer: DependencyContainerProtocol {
     var fileManagerService: FileManagerServiceProtocol
     var imagePipeline: ImagePipelineProtocol
-    var settingsManager: SettingsManagerProtocol
+    var settingsManager: SettingsManager
 
-    @MainActor lazy var slideShowService: SlideShowServiceProtocol = {
+    lazy var slideShowService: SlideShowServiceProtocol = {
         MockSlideShowService()
     }()
 
     init(
         fileManagerService: FileManagerServiceProtocol = MockFileManagerService(),
         imagePipeline: ImagePipelineProtocol = MockImagePipeline(),
-        settingsManager: SettingsManagerProtocol = MockSettingsManager()
+        settingsManager: SettingsManager = .inMemory()
     ) {
         self.fileManagerService = fileManagerService
         self.imagePipeline = imagePipeline
