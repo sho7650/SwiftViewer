@@ -111,9 +111,10 @@ fastlane/test_output
 #
 .env
 .mcp.json
-data/cipher*
+data/
 memAgent/
 .serena/
 temp/
-./*.log
+/*.log
+DerivedData/
 .improvement-state/
