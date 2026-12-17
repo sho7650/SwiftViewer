@@ -213,13 +213,8 @@ final class RepeatModeTests: XCTestCase, @unchecked Sendable {
         }
         
         contentViewModel.toggleRepeat()
-        
-        // Add small delay for notification to be processed
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-            // Notification should have been posted by now
-        }
-        
-        wait(for: [expectation], timeout: 2.0)
+
+        wait(for: [expectation], timeout: 1.0)
         NotificationCenter.default.removeObserver(observer)
     }
     

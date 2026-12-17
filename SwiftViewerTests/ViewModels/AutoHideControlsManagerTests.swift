@@ -11,7 +11,7 @@ import XCTest
 // XCTest runs setUp, each test and tearDown on the main thread, so the fixtures are
 // main-thread confined; `@unchecked Sendable` lets setUp hand them to `MainActor.assumeIsolated`.
 @MainActor
-final class AutoHideControlsManagerStandaloneTests: XCTestCase, @unchecked Sendable {
+final class AutoHideControlsManagerTests: XCTestCase, @unchecked Sendable {
 
     var sut: AutoHideControlsManager!
 
@@ -64,13 +64,16 @@ final class AutoHideControlsManagerStandaloneTests: XCTestCase, @unchecked Senda
     }
 
     func test_registerActivity_updatesLastActivityTime() {
-        let timeBefore = sut.lastActivityTime
+        let markBeforeActivity = Date()
+        XCTAssertLessThan(sut.lastActivityTime, markBeforeActivity, "precondition: set in setUp")
 
-        // Small delay to ensure different timestamp
-        Thread.sleep(forTimeInterval: 0.01)
         sut.registerActivity()
 
-        XCTAssertGreaterThan(sut.lastActivityTime, timeBefore)
+        XCTAssertGreaterThanOrEqual(sut.lastActivityTime, markBeforeActivity)
+    }
+
+    func test_initialization_lastActivityTimeIsRecent() {
+        XCTAssertLessThan(Date().timeIntervalSince(sut.lastActivityTime), 1.0)
     }
 
     // MARK: - Auto-Hide Conditions
@@ -99,6 +102,50 @@ final class AutoHideControlsManagerStandaloneTests: XCTestCase, @unchecked Senda
         let manager = AutoHideControlsManager(imageGalleryViewModel: galleryVM)
 
         XCTAssertFalse(manager.shouldAllowAutoHide())
+    }
+
+    func test_shouldAllowAutoHide_galleryInNormalState_returnsTrue() {
+        let galleryVM = ImageGalleryViewModel(dependencies: MockDependencyContainer())
+        let manager = AutoHideControlsManager(imageGalleryViewModel: galleryVM)
+
+        XCTAssertTrue(manager.shouldAllowAutoHide())
+    }
+
+    func test_shouldAllowAutoHide_followsLiveGalleryState() {
+        let galleryVM = ImageGalleryViewModel(dependencies: MockDependencyContainer())
+        let manager = AutoHideControlsManager(imageGalleryViewModel: galleryVM)
+        XCTAssertTrue(manager.shouldAllowAutoHide())
+
+        galleryVM.isLoading = true
+        XCTAssertFalse(manager.shouldAllowAutoHide(), "loading blocks auto-hide")
+
+        galleryVM.isLoading = false
+        galleryVM.errorMessage = "Error"
+        XCTAssertFalse(manager.shouldAllowAutoHide(), "an error blocks auto-hide")
+
+        galleryVM.errorMessage = nil
+        XCTAssertTrue(manager.shouldAllowAutoHide())
+    }
+
+    // MARK: - Hide If Allowed
+
+    func test_hideControlsIfAllowed_hidesControls_whenAllowed() {
+        sut.showControlsAndResetTimer()
+
+        sut.hideControlsIfAllowed()
+
+        XCTAssertFalse(sut.areControlsVisible)
+    }
+
+    func test_hideControlsIfAllowed_keepsControlsVisible_whenNotAllowed() {
+        let galleryVM = ImageGalleryViewModel(dependencies: MockDependencyContainer())
+        galleryVM.isLoading = true
+        let manager = AutoHideControlsManager(imageGalleryViewModel: galleryVM)
+        manager.showControlsAndResetTimer()
+
+        manager.hideControlsIfAllowed()
+
+        XCTAssertTrue(manager.areControlsVisible)
     }
 
     // MARK: - Mock
@@ -131,5 +178,4 @@ final class AutoHideControlsManagerStandaloneTests: XCTestCase, @unchecked Senda
 
         XCTAssertTrue(mock.areControlsVisible)
     }
-
 }

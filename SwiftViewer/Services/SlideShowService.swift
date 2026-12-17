@@ -27,82 +27,91 @@ enum SlideShowError: LocalizedError, Equatable {
     }
 }
 
+/// Runs the slideshow tick loop.
+///
+/// The loop is a Task that sleeps for the interval and then runs the action on the main
+/// actor. Unlike a default-mode `Timer`, it keeps ticking while a menu is open or the
+/// window is being resized. The sleep function is injected so tests can drive ticks
+/// without waiting real time.
 @MainActor
 final class SlideShowService: SlideShowServiceProtocol {
-    
+
+    typealias SleepFunction = @Sendable (Duration) async throws -> Void
+
     // MARK: - Properties
 
     /// Accepted timer intervals: 1 second to 30 minutes.
     static let validIntervalRange: ClosedRange<TimeInterval> = 1.0...1800.0
 
-    private var timer: Timer?
-    private var _currentInterval: TimeInterval?
+    private let sleep: SleepFunction
+    private var tickTask: Task<Void, Never>?
+    private(set) var currentInterval: TimeInterval?
     private let logger = Logger.shared
-    
+
     var isRunning: Bool {
-        timer?.isValid == true
+        tickTask != nil
     }
-    
-    var currentInterval: TimeInterval? {
-        _currentInterval
-    }
-    
+
     // MARK: - Initialization
-    
-    init() {
+
+    init(sleep: @escaping SleepFunction = { try await Task.sleep(for: $0) }) {
+        self.sleep = sleep
         logger.debug("SlideShowService initialized")
     }
-    
+
     isolated deinit {
-        timer?.invalidate()
-        timer = nil
+        tickTask?.cancel()
         logger.debug("SlideShowService deinitialized")
     }
-    
+
     // MARK: - Public Methods
-    
+
     func startTimer(interval: TimeInterval, action: @escaping @MainActor () -> Void) -> Result<Void, SlideShowError> {
         guard Self.validIntervalRange.contains(interval) else {
             logger.error("Invalid timer interval: \(interval). Must be between 1 and 1800 seconds.")
             return .failure(.invalidInterval(interval))
         }
-        
+
         logger.info("Starting slideshow timer with interval: \(interval)s")
-        
-        // Stop existing timer if running
         stopTimer()
-        
-        // Store interval
-        _currentInterval = interval
-        
-        // Create and schedule new timer. scheduledTimer fires on the main run loop,
-        // so the callback is already on the main actor.
-        timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.logger.debug("SlideShow timer fired")
-                action()
-            }
-        }
-        
-        // Ensure timer runs in current run loop mode
-        timer?.tolerance = interval * 0.1 // 10% tolerance for better performance
-        
-        logger.debug("SlideShow timer started successfully")
+
+        currentInterval = interval
+        tickTask = Self.makeTickTask(interval: .seconds(interval), sleep: sleep, action: action)
         return .success(())
     }
-    
+
     func stopTimer() {
-        guard let timer = timer, timer.isValid else {
+        guard let tickTask else {
             logger.debug("No active timer to stop")
             return
         }
-        
+
         logger.info("Stopping slideshow timer")
-        
-        timer.invalidate()
-        self.timer = nil
-        _currentInterval = nil
-        
-        logger.debug("SlideShow timer stopped")
+        tickTask.cancel()
+        self.tickTask = nil
+        currentInterval = nil
+    }
+
+    // MARK: - Private Methods
+
+    /// The task captures only the sleep function and the action, never `self`,
+    /// so releasing the service runs `deinit`, which cancels the task.
+    private static func makeTickTask(
+        interval: Duration,
+        sleep: @escaping SleepFunction,
+        action: @escaping @MainActor () -> Void
+    ) -> Task<Void, Never> {
+        Task { @MainActor in
+            while !Task.isCancelled {
+                do {
+                    try await sleep(interval)
+                } catch {
+                    break
+                }
+                guard !Task.isCancelled else { break }
+                Logger.shared.debug("SlideShow timer fired")
+                action()
+            }
+        }
     }
 }

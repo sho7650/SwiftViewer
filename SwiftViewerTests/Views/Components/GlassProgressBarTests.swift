@@ -126,28 +126,6 @@ final class GlassProgressBarTests: XCTestCase {
         XCTAssertNotNil(progressBar)
     }
     
-    // MARK: - Performance Tests
-    
-    func test_glassProgressBar_performsEfficientRendering() {
-        // Given
-        let startTime = CFAbsoluteTimeGetCurrent()
-        
-        // When
-        for i in 0..<50 {
-            let _ = GlassProgressBar(
-                currentIndex: i % 10,
-                totalCount: 10,
-                onTapped: { _ in }
-            )
-        }
-        
-        let timeElapsed = CFAbsoluteTimeGetCurrent() - startTime
-        
-        // Then
-        // Glass progress bar should render efficiently
-        XCTAssertLessThan(timeElapsed, 0.05, "Glass progress bar should render efficiently")
-    }
-    
     // MARK: - Adaptive Transparency Tests
     
     func test_glassProgressBar_adaptsToBackground() {

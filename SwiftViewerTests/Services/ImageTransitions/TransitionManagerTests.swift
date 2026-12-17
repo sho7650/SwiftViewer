@@ -25,10 +25,6 @@ final class TransitionManagerTests: XCTestCase {
     
     // MARK: - Initialization Tests
     
-    func test_transitionManager_initialization_succeeds() {
-        XCTAssertNotNil(sut)
-    }
-    
     func test_transitionManager_defaultTransitionType_isCrossDissolve() {
         XCTAssertEqual(TransitionManager.defaultTransitionType, .crossDissolve)
     }
@@ -58,50 +54,16 @@ final class TransitionManagerTests: XCTestCase {
         XCTAssertEqual(availableTransitions, sortedTransitions)
     }
     
-    // MARK: - Transition Creation Tests
-    
-    func test_transitionManager_createTransition_crossDissolve_returnsValidTransition() {
-        let transition = sut.createTransition(for: .crossDissolve, duration: 0.3)
-        XCTAssertNotNil(transition)
-    }
-    
-    func test_transitionManager_createTransition_zoomOut_returnsValidTransition() {
-        let transition = sut.createTransition(for: .zoomOut, duration: 0.3)
-        XCTAssertNotNil(transition)
-    }
-    
-    func test_transitionManager_createTransition_zoomIn_returnsValidTransition() {
-        let transition = sut.createTransition(for: .zoomIn, duration: 0.3)
-        XCTAssertNotNil(transition)
-    }
-    
-    func test_transitionManager_createTransition_none_returnsIdentityTransition() {
-        let transition = sut.createTransition(for: .none, duration: 0.3)
-        XCTAssertNotNil(transition)
-    }
-    
-    func test_transitionManager_createTransition_handlesDifferentDurations() {
-        let durations: [TimeInterval] = [0.1, 0.3, 0.5, 1.0, 2.0]
-        
-        for duration in durations {
-            for transitionType in TransitionType.allCases {
-                let transition = sut.createTransition(for: transitionType, duration: duration)
-                XCTAssertNotNil(transition, "Should create transition for type: \(transitionType), duration: \(duration)")
+    // MARK: - Transition Creation
+
+    /// AnyTransition is opaque, so this is a smoke test: it builds the transition for every
+    /// type (including the special-cased `.none`) and for edge-case durations, which keeps
+    /// every registry entry and branch of `createTransition` exercised.
+    func test_transitionManager_createTransition_buildsForEveryTypeAndDuration() {
+        for transitionType in TransitionType.allCases {
+            for duration: TimeInterval in [-0.5, 0.0, 0.3, 2.0] {
+                _ = sut.createTransition(for: transitionType, duration: duration)
             }
-        }
-    }
-    
-    func test_transitionManager_createTransition_handlesZeroDuration() {
-        for transitionType in TransitionType.allCases {
-            let transition = sut.createTransition(for: transitionType, duration: 0.0)
-            XCTAssertNotNil(transition, "Should handle zero duration for type: \(transitionType)")
-        }
-    }
-    
-    func test_transitionManager_createTransition_handlesNegativeDuration() {
-        for transitionType in TransitionType.allCases {
-            let transition = sut.createTransition(for: transitionType, duration: -0.5)
-            XCTAssertNotNil(transition, "Should handle negative duration for type: \(transitionType)")
         }
     }
     
@@ -135,20 +97,6 @@ final class TransitionManagerTests: XCTestCase {
         for transitionType in TransitionType.allCases {
             let isAvailable = sut.isTransitionAvailable(transitionType)
             XCTAssertTrue(isAvailable, "Transition should be available for type: \(transitionType)")
-        }
-    }
-    
-    // MARK: - Consistency Tests
-    
-    func test_transitionManager_createTransition_isConsistent() {
-        let duration: TimeInterval = 0.5
-        
-        for transitionType in TransitionType.allCases {
-            let transition1 = sut.createTransition(for: transitionType, duration: duration)
-            let transition2 = sut.createTransition(for: transitionType, duration: duration)
-            
-            XCTAssertNotNil(transition1)
-            XCTAssertNotNil(transition2)
         }
     }
 }

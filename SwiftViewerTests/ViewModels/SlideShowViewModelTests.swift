@@ -115,40 +115,31 @@ final class SlideShowViewModelTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(sut.currentInterval, customInterval)
     }
     
-    func test_startSlideShow_callsNextImageOnTimer() {
-        let expectation = XCTestExpectation(description: "Navigation method called")
-        
+    func test_startSlideShow_callsNextImageOnTimer() async {
+        let navigated = expectation(description: "navigateToNext called by the timer action")
+        mockImageGalleryViewModel.onNavigateToNext = { navigated.fulfill() }
         sut.startSlideShow(interval: 1.0)
-        
+
         mockSlideShowService.simulateTimerFire()
-        
-        // Wait a brief moment for async Task to complete
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) {
-            XCTAssertEqual(self.mockImageGalleryViewModel.navigateToNextCallCount, 1)
-            expectation.fulfill()
-        }
-        
-        wait(for: [expectation], timeout: 0.1)
+
+        await fulfillment(of: [navigated], timeout: 1.0)
+        XCTAssertEqual(mockImageGalleryViewModel.navigateToNextCallCount, 1)
     }
-    
-    func test_startSlideShow_handlesMultipleTimerFires() {
-        let expectation = XCTestExpectation(description: "Multiple navigation calls")
-        
+
+    func test_startSlideShow_handlesMultipleTimerFires() async {
+        let navigated = expectation(description: "navigateToNext called once per timer fire")
+        navigated.expectedFulfillmentCount = 3
+        mockImageGalleryViewModel.onNavigateToNext = { navigated.fulfill() }
         sut.startSlideShow(interval: 1.0)
-        
+
         mockSlideShowService.simulateTimerFire()
         mockSlideShowService.simulateTimerFire()
         mockSlideShowService.simulateTimerFire()
-        
-        // Wait a brief moment for async Tasks to complete
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) {
-            XCTAssertEqual(self.mockImageGalleryViewModel.navigateToNextCallCount, 3)
-            expectation.fulfill()
-        }
-        
-        wait(for: [expectation], timeout: 0.1)
+
+        await fulfillment(of: [navigated], timeout: 1.0)
+        XCTAssertEqual(mockImageGalleryViewModel.navigateToNextCallCount, 3)
     }
-    
+
     func test_startSlideShow_whenServiceFailsToStart_doesNotUpdateState() {
         mockSlideShowService.setShouldFailStart(true)
         
@@ -426,12 +417,15 @@ final class SlideShowViewModelTests: XCTestCase, @unchecked Sendable {
 final class MockImageGalleryViewModel: ImageGalleryNavigationProtocol {
     var navigateToNextCallCount = 0
     var navigateToPreviousCallCount = 0
+    /// Called after each `navigateToNext()`, so tests can await the async timer action.
+    var onNavigateToNext: (() -> Void)?
     
     var currentIndex: Int = 0
     var imageFiles: [ImageFile] = []
     
     func navigateToNext() async {
         navigateToNextCallCount += 1
+        onNavigateToNext?()
     }
     
     func navigateToPrevious() async {

@@ -56,6 +56,16 @@ final class ImageGalleryViewModelTests: XCTestCase, @unchecked Sendable {
         XCTAssertFalse(sut.isLoading)
         XCTAssertNil(sut.errorMessage)
     }
+
+    func test_hasImages_reflectsWhetherImageFilesIsEmpty() {
+        XCTAssertFalse(sut.hasImages)
+
+        sut.imageFiles = createTestImageFiles(count: 1)
+        XCTAssertTrue(sut.hasImages)
+
+        sut.imageFiles = []
+        XCTAssertFalse(sut.hasImages)
+    }
     
     // MARK: - Folder Loading Tests
     

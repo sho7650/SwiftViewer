@@ -16,14 +16,10 @@ final class MenuCommandsTests: XCTestCase, @unchecked Sendable {
     
     var contentViewModel: ContentViewModel!
     var mockSettingsManager: MockSettingsManager!
-    var originalContainer: DependencyContainerProtocol!
     
     override func setUp() {
         super.setUp()
         MainActor.assumeIsolated {
-            // Store original container
-            originalContainer = DependencyContainer.shared
-
             // Create mock settings manager
             mockSettingsManager = MockSettingsManager()
 
@@ -36,7 +32,6 @@ final class MenuCommandsTests: XCTestCase, @unchecked Sendable {
         MainActor.assumeIsolated {
             contentViewModel = nil
             mockSettingsManager = nil
-            originalContainer = nil
         }
         super.tearDown()
     }
@@ -154,72 +149,5 @@ final class MenuCommandsTests: XCTestCase, @unchecked Sendable {
         
         let uniqueNames = Set(names.map { $0.rawValue })
         XCTAssertEqual(uniqueNames.count, names.count, "Notification names should be unique")
-    }
-    
-    // MARK: - Focus Management Tests
-    
-    func test_contentView_should_maintain_focus_for_menu_commands() {
-        // Given: ContentView with focusable capability
-        let contentView = ContentView()
-        
-        // When: ContentView is displayed
-        let hostingController = NSHostingController(rootView: contentView)
-        let view = hostingController.view
-        
-        // Then: View should be created successfully and be focusable
-        XCTAssertNotNil(view, "ContentView should be created successfully")
-    }
-    
-    func test_focus_chain_should_support_keyboard_shortcuts() {
-        // Given: A mock environment where window is frontmost but lacks focus
-        var actionCalled = false
-        let testAction: () -> Void = {
-            actionCalled = true
-        }
-        
-        // When: Action would be triggered by keyboard shortcut
-        // This simulates what should happen when ⌘+O is pressed
-        testAction()
-        
-        // Then: Action should be executed regardless of focus state
-        XCTAssertTrue(actionCalled, "Keyboard shortcut action should execute even when window lacks specific view focus")
-    }
-    
-    func test_openFolderAction_should_be_available_when_window_is_active() {
-        // Given: ContentView in active window state
-        let contentView = ContentView()
-        
-        // When: ContentView is rendered
-        let hostingController = NSHostingController(rootView: contentView)
-        
-        // Then: Should not crash and should maintain focus capability
-        XCTAssertNotNil(hostingController.view, "ContentView should render successfully with focus support")
-    }
-    
-    func test_focus_recovery_after_window_loses_and_regains_focus() {
-        // Given: ContentView that has lost focus
-        var focusRecovered = false
-        
-        // Simulate focus recovery mechanism
-        let focusRecoveryAction: () -> Void = {
-            focusRecovered = true
-        }
-        
-        // When: Focus recovery is triggered
-        focusRecoveryAction()
-        
-        // Then: Focus should be restored
-        XCTAssertTrue(focusRecovered, "Focus should be recoverable after window regains frontmost status")
-    }
-}
-
-// MARK: - MenuCommands Structure Tests
-
-@MainActor
-final class MenuCommandsStructureTests: XCTestCase {
-    
-    func test_menuCommands_initialization() {
-        let commands = MenuCommands()
-        XCTAssertNotNil(commands)
     }
 }

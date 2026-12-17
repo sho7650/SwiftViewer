@@ -70,11 +70,9 @@ final class WindowControllerTests: XCTestCase, @unchecked Sendable {
     
     func test_setWindowLevel_withNoWindow_shouldNotCrash() {
         // Given: Controller with no window
-        XCTAssertNoThrow {
-            // When: Try to set window level
-            self.sut.setWindowLevel(.alwaysOnTop)
-        }
-        // Then: Should not crash (no window to set)
+        // When: Try to set window level
+        sut.setWindowLevel(.alwaysOnTop)
+        // Then: Reaching this line means it did not crash (no window to set)
     }
     
     func test_setWindow_shouldStoreWindowReference() {

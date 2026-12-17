@@ -59,16 +59,3 @@ final class AnimationSettingsTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(duration, AnimationType.feedback.defaultDuration)
     }
 }
-
-// MARK: - Test Helper Extensions
-
-extension AnimationSettingsTests {
-    
-    /// Helper to verify modern animation API usage
-    private func verifyModernAnimationAPI<V: View>(_ view: V) {
-        // This helper verifies that a view can be rendered without issues
-        // when using modern animation APIs
-        let hostingController = NSHostingController(rootView: view)
-        XCTAssertNotNil(hostingController.view)
-    }
-}
