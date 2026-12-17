@@ -24,8 +24,10 @@ struct SwiftViewerApp: App {
     init() {
         let container = DependencyContainer()
         _container = State(initialValue: container)
-        let session = ViewerSession(dependencies: container)
         let windowController = WindowController()
+        let session = ViewerSession(dependencies: container) {
+            windowController.screenPixelSize ?? DecodeTarget.fallbackPixelSize
+        }
         _session = State(initialValue: session)
         _windowController = State(initialValue: windowController)
         _contentViewModel = State(initialValue: ContentViewModel(

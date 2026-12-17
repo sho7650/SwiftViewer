@@ -25,13 +25,13 @@ enum ImagePipelineError: Error, Equatable {
 }
 
 protocol ImagePipelineProtocol: Sendable {
-    /// Returns a downsampled image for `url`, serving from cache when available.
-    /// `maxPixelSize` bounds the longest edge of the returned bitmap.
-    func image(for url: URL, maxPixelSize: CGFloat) async throws -> DecodedImage
+    /// Returns `url` decoded no larger than `target` needs, serving from cache when available.
+    /// Throws `CancellationError` promptly when the calling task is cancelled.
+    func image(for url: URL, target: DecodeTarget) async throws -> DecodedImage
 
-    /// Ensures `urls` are decoded and cached with bounded concurrency.
+    /// Decodes and caches `urls` for `target` at background priority with bounded concurrency.
     /// Honours cancellation of the calling task.
-    func preload(_ urls: [URL], maxPixelSize: CGFloat) async
+    func preload(_ urls: [URL], target: DecodeTarget) async
 
     /// Clears the cache and cancels in-flight decodes (e.g. on folder change).
     func reset() async

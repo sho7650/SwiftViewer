@@ -16,7 +16,6 @@ struct ContentView: View {
 
     @State private var selectedFolderURL: URL?
     @State private var isImageViewerActive = false
-    @State private var currentLoadingTaskID: UUID?
 
     private var imageGalleryViewModel: ImageGalleryViewModel { session.gallery }
 
@@ -77,17 +76,10 @@ struct ContentView: View {
     
     private func handleFolderSelection(_ url: URL) {
         selectedFolderURL = url
-        
-        // Create a unique task ID to prevent race conditions
-        let taskID = UUID()
-        currentLoadingTaskID = taskID
-        
+
         Task { @MainActor in
-            // Load folder contents
-            await imageGalleryViewModel.loadFolder(url)
-            
-            // Check if this is still the current loading task (prevent race condition)
-            guard currentLoadingTaskID == taskID else {
+            // A load superseded by a newer folder selection leaves the UI to that one.
+            guard await imageGalleryViewModel.loadFolder(url) else {
                 Logger.shared.debug("[ContentView] Skipping UI update - newer folder load initiated")
                 return
             }

@@ -49,7 +49,9 @@ extension Array where Element == ImageFile {
     func sorted(by sortType: SortType) -> [ImageFile] {
         switch sortType {
         case .name(let ascending):
-            return sorted { ascending ? $0.fileName < $1.fileName : $0.fileName > $1.fileName }
+            // Finder order: numbers compare by value ("img2" before "img10"), case-insensitively.
+            let order: ComparisonResult = ascending ? .orderedAscending : .orderedDescending
+            return sorted { $0.fileName.localizedStandardCompare($1.fileName) == order }
         case .date(let ascending):
             return sorted { ascending ? $0.createdDate < $1.createdDate : $0.createdDate > $1.createdDate }
         case .size(let ascending):

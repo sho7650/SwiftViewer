@@ -16,14 +16,19 @@ final class MockImagePipeline: ImagePipelineProtocol, @unchecked Sendable {
     /// When set, `image(for:)` returns this bitmap; otherwise a small placeholder is returned.
     var mockImage: CGImage?
     private(set) var preloadedURLs: [URL] = []
+    /// The target of the latest `image(for:target:)` call.
+    private(set) var lastRequestedTarget: DecodeTarget?
+    /// URLs whose request fails with `errorToThrow` even when `shouldThrowError` is false.
+    var failingURLs: Set<URL> = []
     private(set) var didReset = false
 
-    func image(for url: URL, maxPixelSize: CGFloat) async throws -> DecodedImage {
-        if shouldThrowError { throw errorToThrow }
+    func image(for url: URL, target: DecodeTarget) async throws -> DecodedImage {
+        lastRequestedTarget = target
+        if shouldThrowError || failingURLs.contains(url) { throw errorToThrow }
         return DecodedImage(cgImage: mockImage ?? Self.placeholder)
     }
 
-    func preload(_ urls: [URL], maxPixelSize: CGFloat) async {
+    func preload(_ urls: [URL], target: DecodeTarget) async {
         preloadedURLs = urls
     }
 

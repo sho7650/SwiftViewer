@@ -100,6 +100,10 @@ struct ImageGalleryView: View {
         .onChange(of: settingsManager.slideShowInterval) {
             slideShowViewModel.restartIfRunning()
         }
+        .onChange(of: settingsManager.displayMode) {
+            // Fit and Fill need different decode sizes for the same image.
+            Task { await viewModel.reloadCurrentImage() }
+        }
         .ignoresSafeArea(.all)
     }
     

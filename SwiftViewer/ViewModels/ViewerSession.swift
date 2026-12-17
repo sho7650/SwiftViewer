@@ -28,8 +28,13 @@ final class ViewerSession {
     /// The navigation started by the latest user action; a newer one replaces it.
     private var navigationTask: Task<Void, Never>?
 
-    init(dependencies: DependencyContainerProtocol) {
-        let gallery = ImageGalleryViewModel(dependencies: dependencies)
+    /// - Parameter displayPixelSize: the device-pixel size of the viewer's screen, which
+    ///   bounds how large images are decoded.
+    init(
+        dependencies: DependencyContainerProtocol,
+        displayPixelSize: @escaping @MainActor () -> CGSize = { DecodeTarget.fallbackPixelSize }
+    ) {
+        let gallery = ImageGalleryViewModel(dependencies: dependencies, displayPixelSize: displayPixelSize)
         self.gallery = gallery
         self.settingsManager = dependencies.settingsManager
         self.slideShow = SlideShowViewModel(

@@ -44,6 +44,14 @@ final class WindowController: WindowControlling {
         logger.debug("[WindowController] Attached window, level: \(position)")
     }
 
+    /// The device-pixel size of the screen the viewer window is on (the main screen
+    /// before the window is attached), or `nil` when there is no screen.
+    var screenPixelSize: CGSize? {
+        guard let screen = window?.screen ?? NSScreen.main else { return nil }
+        let scale = screen.backingScaleFactor
+        return CGSize(width: screen.frame.width * scale, height: screen.frame.height * scale)
+    }
+
     func setLevel(_ position: WindowPosition) {
         self.position = position
         applyLevel()
