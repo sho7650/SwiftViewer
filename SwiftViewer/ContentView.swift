@@ -16,6 +16,8 @@ struct ContentView: View {
 
     @State private var selectedFolderURL: URL?
     @State private var isImageViewerActive = false
+    /// The reason the last folder could not be shown; non-nil presents the alert.
+    @State private var loadErrorMessage: String?
 
     private var imageGalleryViewModel: ImageGalleryViewModel { session.gallery }
 
@@ -31,8 +33,26 @@ struct ContentView: View {
         .onChange(of: contentViewModel.isFolderPickerRequested, initial: true) { _, requested in
             guard requested else { return }
             contentViewModel.folderPickerRequestHandled()
-            openFolderPicker()
+            FolderPicker.present(onSelect: handleFolderSelection)
         }
+        .alert(
+            "Failed to Load Images",
+            isPresented: isShowingLoadError,
+            presenting: loadErrorMessage
+        ) { _ in
+            Button("OK") {}
+        } message: { message in
+            Text(message)
+        }
+    }
+
+    private var isShowingLoadError: Binding<Bool> {
+        Binding(
+            get: { loadErrorMessage != nil },
+            set: { isPresented in
+                if !isPresented { loadErrorMessage = nil }
+            }
+        )
     }
     
     // MARK: - Subviews
@@ -50,29 +70,6 @@ struct ContentView: View {
     }
     
     // MARK: - Actions
-    
-    private func openFolderPicker() {
-        let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.canCreateDirectories = false
-        
-        // Inherit window level from main window for proper layering
-        if let mainWindow = NSApp.keyWindow {
-            panel.level = mainWindow.level
-            Logger.shared.debug("[ContentView] Panel inheriting level: \(mainWindow.level.rawValue)")
-        } else {
-            Logger.shared.warning("[ContentView] No key window for panel level inheritance")
-        }
-        
-        panel.begin { response in
-            if response == .OK, let url = panel.url {
-                Logger.shared.info("[ContentView] Folder selected: \(Logger.sanitizePath(url))")
-                self.handleFolderSelection(url)
-            }
-        }
-    }
     
     private func handleFolderSelection(_ url: URL) {
         selectedFolderURL = url
@@ -92,18 +89,9 @@ struct ContentView: View {
             } else if let error = imageGalleryViewModel.errorMessage {
                 // Show error alert to user
                 Logger.shared.error("[ContentView] Failed to load folder: \(error)")
-                showErrorAlert(message: error)
+                loadErrorMessage = error
             }
         }
-    }
-    
-    private func showErrorAlert(message: String) {
-        let alert = NSAlert()
-        alert.messageText = "Failed to Load Images"
-        alert.informativeText = message
-        alert.alertStyle = .warning
-        alert.addButton(withTitle: "OK")
-        alert.runModal()
     }
 }
 
