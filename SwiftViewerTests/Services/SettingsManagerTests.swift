@@ -8,24 +8,31 @@
 import XCTest
 @testable import SwiftViewer
 
+// XCTest runs setUp, each test and tearDown on the main thread, so the fixtures are
+// main-thread confined; `@unchecked Sendable` lets setUp hand them to `MainActor.assumeIsolated`.
+// Synchronous setUp/tearDown: the async variants add ~0.2 s per test.
 @MainActor
-final class SettingsManagerTests: XCTestCase {
+final class SettingsManagerTests: XCTestCase, @unchecked Sendable {
     
     var sut: SettingsManager!
     var mockUserDefaults: UserDefaults!
     
-    override func setUp() async throws {
-        try await super.setUp()
-        mockUserDefaults = UserDefaults(suiteName: "com.swiftviewer.tests")!
-        mockUserDefaults.removePersistentDomain(forName: "com.swiftviewer.tests")
-        sut = SettingsManager(userDefaults: mockUserDefaults)
+    override func setUp() {
+        super.setUp()
+        MainActor.assumeIsolated {
+            mockUserDefaults = UserDefaults(suiteName: "com.swiftviewer.tests")!
+            mockUserDefaults.removePersistentDomain(forName: "com.swiftviewer.tests")
+            sut = SettingsManager(userDefaults: mockUserDefaults)
+        }
     }
     
-    override func tearDown() async throws {
-        mockUserDefaults.removePersistentDomain(forName: "com.swiftviewer.tests")
-        sut = nil
-        mockUserDefaults = nil
-        try await super.tearDown()
+    override func tearDown() {
+        MainActor.assumeIsolated {
+            mockUserDefaults.removePersistentDomain(forName: "com.swiftviewer.tests")
+            sut = nil
+            mockUserDefaults = nil
+        }
+        super.tearDown()
     }
     
     // MARK: - SlideShow Interval Tests

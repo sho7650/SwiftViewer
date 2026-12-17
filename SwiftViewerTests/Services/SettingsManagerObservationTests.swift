@@ -11,26 +11,33 @@ import Observation
 import Synchronization
 @testable import SwiftViewer
 
+// XCTest runs setUp, each test and tearDown on the main thread, so the fixtures are
+// main-thread confined; `@unchecked Sendable` lets setUp hand them to `MainActor.assumeIsolated`.
+// Synchronous setUp/tearDown: the async variants add ~0.2 s per test.
 @MainActor
-final class SettingsManagerObservationTests: XCTestCase {
+final class SettingsManagerObservationTests: XCTestCase, @unchecked Sendable {
 
     /// Fixed so test runs reuse one plist instead of leaving a new one each time.
     private static let suiteName = "SwiftViewerTests.SettingsManagerObservationTests"
     private var userDefaults: UserDefaults!
     private var sut: SettingsManager!
 
-    override func setUp() async throws {
-        try await super.setUp()
-        UserDefaults().removePersistentDomain(forName: Self.suiteName)
-        userDefaults = UserDefaults(suiteName: Self.suiteName)!
-        sut = SettingsManager(userDefaults: userDefaults)
+    override func setUp() {
+        super.setUp()
+        MainActor.assumeIsolated {
+            UserDefaults().removePersistentDomain(forName: Self.suiteName)
+            userDefaults = UserDefaults(suiteName: Self.suiteName)!
+            sut = SettingsManager(userDefaults: userDefaults)
+        }
     }
 
-    override func tearDown() async throws {
-        userDefaults.removePersistentDomain(forName: Self.suiteName)
-        sut = nil
-        userDefaults = nil
-        try await super.tearDown()
+    override func tearDown() {
+        MainActor.assumeIsolated {
+            userDefaults.removePersistentDomain(forName: Self.suiteName)
+            sut = nil
+            userDefaults = nil
+        }
+        super.tearDown()
     }
 
     /// Returns true when `change` mutates something `read` accessed.

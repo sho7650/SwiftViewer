@@ -11,16 +11,18 @@ import UniformTypeIdentifiers
 @MainActor
 final class AnimatedImagePlayerTests: XCTestCase {
 
-    private var tempDirectory: URL!
+    /// XCTest creates a fresh instance per test, so each test gets its own directory.
+    private let tempDirectory = FileManager.default.temporaryDirectory
+        .appendingPathComponent("AnimatedImagePlayerTests-\(UUID().uuidString)")
 
-    override func setUp() async throws {
-        tempDirectory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("AnimatedImagePlayerTests-\(UUID().uuidString)")
+    override func setUpWithError() throws {
+        try super.setUpWithError()
         try FileManager.default.createDirectory(at: tempDirectory, withIntermediateDirectories: true)
     }
 
-    override func tearDown() async throws {
+    override func tearDownWithError() throws {
         try? FileManager.default.removeItem(at: tempDirectory)
+        try super.tearDownWithError()
     }
 
     // MARK: - Playback with a scripted animator

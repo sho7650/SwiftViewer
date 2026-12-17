@@ -9,27 +9,36 @@ import XCTest
 import AppKit
 @testable import SwiftViewer
 
+// XCTest runs setUp, each test and tearDown on the main thread, so the fixtures are
+// main-thread confined; `@unchecked Sendable` lets setUp hand them to `MainActor.assumeIsolated`.
+// Synchronous setUp/tearDown: the async variants add ~0.2 s per test.
 @MainActor
-final class ImageGalleryViewModelBackdropTests: XCTestCase {
+final class ImageGalleryViewModelBackdropTests: XCTestCase, @unchecked Sendable {
 
     private var fileManagerService: MockFileManagerService!
     private var imagePipeline: MockImagePipeline!
     private var sut: ImageGalleryViewModel!
 
-    override func setUp() async throws {
-        fileManagerService = MockFileManagerService()
-        imagePipeline = MockImagePipeline()
-        sut = ImageGalleryViewModel(dependencies: MockDependencyContainer(
-            fileManagerService: fileManagerService,
-            imagePipeline: imagePipeline,
-            settingsManager: makeIsolatedSettings()
-        ))
+    override func setUp() {
+        super.setUp()
+        MainActor.assumeIsolated {
+            fileManagerService = MockFileManagerService()
+            imagePipeline = MockImagePipeline()
+            sut = ImageGalleryViewModel(dependencies: MockDependencyContainer(
+                fileManagerService: fileManagerService,
+                imagePipeline: imagePipeline,
+                settingsManager: makeIsolatedSettings()
+            ))
+        }
     }
 
-    override func tearDown() async throws {
-        sut = nil
-        imagePipeline = nil
-        fileManagerService = nil
+    override func tearDown() {
+        MainActor.assumeIsolated {
+            sut = nil
+            imagePipeline = nil
+            fileManagerService = nil
+        }
+        super.tearDown()
     }
 
     func test_loadingAnImage_providesASmallBackdrop() async throws {
