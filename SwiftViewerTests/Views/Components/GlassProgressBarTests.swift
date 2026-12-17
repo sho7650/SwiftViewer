@@ -9,6 +9,7 @@ import XCTest
 import SwiftUI
 @testable import SwiftViewer
 
+@MainActor
 final class GlassProgressBarTests: XCTestCase {
     
     // MARK: - Basic Properties Tests
@@ -83,13 +84,10 @@ final class GlassProgressBarTests: XCTestCase {
     
     func test_glassProgressBar_handlesTapInteraction() {
         // Given
-        var tappedIndex: Int?
         let progressBar = GlassProgressBar(
             currentIndex: 2,
             totalCount: 6,
-            onTapped: { index in
-                tappedIndex = index
-            }
+            onTapped: { _ in }
         )
         
         // When & Then

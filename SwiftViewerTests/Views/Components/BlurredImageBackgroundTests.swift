@@ -9,22 +9,29 @@ import XCTest
 import SwiftUI
 @testable import SwiftViewer
 
-final class BlurredImageBackgroundTests: XCTestCase {
+// XCTest runs setUp, each test and tearDown on the main thread, so the fixtures are
+// main-thread confined; `@unchecked Sendable` lets setUp hand them to `MainActor.assumeIsolated`.
+@MainActor
+final class BlurredImageBackgroundTests: XCTestCase, @unchecked Sendable {
     
     private var testImage: NSImage!
     
-    override func setUpWithError() throws {
+    override func setUp() {
         super.setUp()
-        // Create a test image (1x1 pixel for testing)
-        testImage = NSImage(size: NSSize(width: 100, height: 100))
-        testImage.lockFocus()
-        NSColor.blue.set()
-        NSRect(origin: .zero, size: NSSize(width: 100, height: 100)).fill()
-        testImage.unlockFocus()
+        MainActor.assumeIsolated {
+            // Create a test image (1x1 pixel for testing)
+            testImage = NSImage(size: NSSize(width: 100, height: 100))
+            testImage.lockFocus()
+            NSColor.blue.set()
+            NSRect(origin: .zero, size: NSSize(width: 100, height: 100)).fill()
+            testImage.unlockFocus()
+        }
     }
     
-    override func tearDownWithError() throws {
-        testImage = nil
+    override func tearDown() {
+        MainActor.assumeIsolated {
+            testImage = nil
+        }
         super.tearDown()
     }
     

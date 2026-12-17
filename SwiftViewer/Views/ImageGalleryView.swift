@@ -405,6 +405,7 @@ struct ImageGalleryView: View {
 
 // MARK: - Preview
 
+#if DEBUG
 #Preview("Dark Mode - Empty State") {
     let mockContainer = MockDependencyContainer()
     let viewModel = ImageGalleryViewModel(dependencies: mockContainer)
@@ -490,3 +491,4 @@ struct ImageGalleryView: View {
         .preferredColorScheme(.dark)
         .frame(width: 600, height: 400)
 }
+#endif

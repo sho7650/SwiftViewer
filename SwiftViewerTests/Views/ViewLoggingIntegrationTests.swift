@@ -10,23 +10,29 @@ import XCTest
 
 final class ViewLoggingIntegrationTests: XCTestCase {
     
+    private static let suiteName = "SwiftViewerTests.ViewLoggingIntegrationTests"
+    private var userDefaults: UserDefaults!
+    private var isolatedLogger: Logger!
+
     override func setUp() {
         super.setUp()
-        // Reset debug logging state for each test
-        UserDefaults.standard.removeObject(forKey: SettingsKeys.debugLoggingEnabled)
+        UserDefaults().removePersistentDomain(forName: Self.suiteName)
+        userDefaults = UserDefaults(suiteName: Self.suiteName)
+        isolatedLogger = Logger(userDefaults: userDefaults)
     }
-    
+
     override func tearDown() {
-        // Clean up debug logging state
-        UserDefaults.standard.removeObject(forKey: SettingsKeys.debugLoggingEnabled)
+        UserDefaults().removePersistentDomain(forName: Self.suiteName)
+        isolatedLogger = nil
+        userDefaults = nil
         super.tearDown()
     }
-    
+
     // MARK: - ContentView Error Logging Tests
     
     func test_contentView_should_log_folder_selection_errors() {
         // Given
-        let logger = Logger.shared
+        let logger: Logger = isolatedLogger
         
         // When - This tests that Logger.shared.error can be called with Error parameter
         let testError = NSError(domain: "FileSystemError", code: 404, userInfo: [
@@ -39,7 +45,7 @@ final class ViewLoggingIntegrationTests: XCTestCase {
     
     func test_contentView_should_log_display_mode_changes() {
         // Given
-        let logger = Logger.shared
+        let logger: Logger = isolatedLogger
         
         // When - This tests that Logger.shared.info can be called for display mode changes
         let displayMode = "fit" // Simulating DisplayMode.rawValue
@@ -52,13 +58,13 @@ final class ViewLoggingIntegrationTests: XCTestCase {
     
     func test_folderSelectionView_should_log_folder_selection() {
         // Given
-        let logger = Logger.shared
+        let logger: Logger = isolatedLogger
         
         // When - This tests that Logger.shared.debug can be called for folder selection
         let testPath = "/Users/test/Pictures"
         
         // Enable debug logging for this test
-        UserDefaults.standard.set(true, forKey: SettingsKeys.debugLoggingEnabled)
+        userDefaults.set(true, forKey: SettingsKeys.debugLoggingEnabled)
         
         // Then - Should not crash when logging folder selection
         XCTAssertNoThrow(logger.debug("Folder selected: \(testPath)"))
@@ -68,10 +74,10 @@ final class ViewLoggingIntegrationTests: XCTestCase {
 
     func test_controlsView_should_log_preview_actions() {
         // Given
-        let logger = Logger.shared
+        let logger: Logger = isolatedLogger
         
         // Enable debug logging for this test
-        UserDefaults.standard.set(true, forKey: SettingsKeys.debugLoggingEnabled)
+        userDefaults.set(true, forKey: SettingsKeys.debugLoggingEnabled)
         
         // When - This tests that Logger.shared.debug can be called for preview actions
         // Then - Should not crash when logging various preview actions
@@ -88,7 +94,7 @@ final class ViewLoggingIntegrationTests: XCTestCase {
         // which is required for ContentView error logging integration
         
         // Given
-        let logger = Logger.shared
+        let logger: Logger = isolatedLogger
         let message = "Test error message"
         let error: Error = NSError(domain: "TestDomain", code: 123, userInfo: nil)
         
@@ -101,7 +107,7 @@ final class ViewLoggingIntegrationTests: XCTestCase {
         // This test validates current Logger methods work before enhancement
         
         // Given
-        let logger = Logger.shared
+        let logger: Logger = isolatedLogger
         
         // When & Then - Test current methods work
         XCTAssertNoThrow(logger.info("Test info message"))
@@ -116,14 +122,14 @@ final class ViewLoggingIntegrationTests: XCTestCase {
         // Test that debug logging state affects view logging behavior
         
         // Given - Debug logging disabled
-        UserDefaults.standard.set(false, forKey: SettingsKeys.debugLoggingEnabled)
-        let logger = Logger.shared
+        userDefaults.set(false, forKey: SettingsKeys.debugLoggingEnabled)
+        let logger: Logger = isolatedLogger
         
         // When & Then - Debug calls should not crash (even if not logged)
         XCTAssertNoThrow(logger.debug("Debug message from view"))
         
         // Given - Debug logging enabled
-        UserDefaults.standard.set(true, forKey: SettingsKeys.debugLoggingEnabled)
+        userDefaults.set(true, forKey: SettingsKeys.debugLoggingEnabled)
         
         // When & Then - Debug calls should not crash
         XCTAssertNoThrow(logger.debug("Debug message from view with logging enabled"))
@@ -135,7 +141,7 @@ final class ViewLoggingIntegrationTests: XCTestCase {
         // Test edge case where Error might be nil
         
         // Given
-        let logger = Logger.shared
+        let logger: Logger = isolatedLogger
         let message = "Error occurred"
         let nilError: Error? = nil
         
@@ -147,7 +153,7 @@ final class ViewLoggingIntegrationTests: XCTestCase {
         // Test edge case with empty or unusual messages
         
         // Given
-        let logger = Logger.shared
+        let logger: Logger = isolatedLogger
         
         // When & Then - Should handle edge cases gracefully
         XCTAssertNoThrow(logger.info("")) // Empty message

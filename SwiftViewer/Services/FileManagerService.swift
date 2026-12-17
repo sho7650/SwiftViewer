@@ -92,26 +92,3 @@ final class FileManagerService: FileManagerServiceProtocol, @unchecked Sendable 
         )
     }
 }
-
-final class MockFileManagerService: FileManagerServiceProtocol, @unchecked Sendable {
-    var mockImageFiles: [ImageFile] = []
-    var shouldThrowError = false
-    var errorToThrow: Error = FileManagerServiceError.directoryNotFound
-    var lastUsedSortType: SortType?
-    
-    func getImageFiles(from url: URL, sortBy: SortType) async throws -> [ImageFile] {
-        lastUsedSortType = sortBy
-        if shouldThrowError {
-            throw errorToThrow
-        }
-        
-        // For specific memory pressure test only
-        if url.path.contains("/test") && url.path.contains("memory-pressure") && mockImageFiles.count < 100 {
-            mockImageFiles = Array(1...100).map { 
-                ImageFile(url: URL(fileURLWithPath: "/test/image\($0).jpg"), fileName: "image\($0).jpg", fileSize: 1024, createdDate: Date())
-            }
-        }
-        
-        return mockImageFiles
-    }
-}

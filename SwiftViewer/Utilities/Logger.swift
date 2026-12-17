@@ -31,13 +31,17 @@ final class Logger: @unchecked Sendable {
 
     private let subsystem = Bundle.main.bundleIdentifier ?? "oshiire.SwiftViewer"
     private let osLog: OSLog
+    /// Source of the debug-logging and logging-level preferences. Injectable so tests
+    /// can use their own suite instead of the app's standard defaults.
+    private let userDefaults: UserDefaults
 
-    init() {
+    init(userDefaults: UserDefaults = .standard) {
         self.osLog = OSLog(subsystem: subsystem, category: "SwiftViewer")
+        self.userDefaults = userDefaults
     }
 
     private var isDebugLoggingEnabled: Bool {
-        UserDefaults.standard.bool(forKey: SettingsKeys.debugLoggingEnabled)
+        userDefaults.bool(forKey: SettingsKeys.debugLoggingEnabled)
     }
 
     // MARK: - Path Sanitization
@@ -60,7 +64,7 @@ final class Logger: @unchecked Sendable {
     
     /// Get the current logging level from UserDefaults, defaulting to .info
     private var currentLoggingLevel: LogLevel {
-        if let levelString = UserDefaults.standard.string(forKey: SettingsKeys.loggingLevel),
+        if let levelString = userDefaults.string(forKey: SettingsKeys.loggingLevel),
            let rawValue = Int(levelString),
            let level = LogLevel(rawValue: rawValue) {
             return level
@@ -69,7 +73,7 @@ final class Logger: @unchecked Sendable {
     }
     
     /// Check if a message should be logged based on current logging level
-    private func shouldLog(level: LogLevel) -> Bool {
+    func shouldLog(level: LogLevel) -> Bool {
         // Special case for debug: requires both debugLoggingEnabled AND appropriate level
         if level == .debug {
             return isDebugLoggingEnabled && level.rawValue >= currentLoggingLevel.rawValue

@@ -9,21 +9,27 @@ import XCTest
 import AppKit
 @testable import SwiftViewer
 
+// XCTest runs setUp, each test and tearDown on the main thread, so the fixtures are
+// main-thread confined; `@unchecked Sendable` lets setUp hand them to `MainActor.assumeIsolated`.
 @MainActor
-final class WindowControllerTests: XCTestCase {
+final class WindowControllerTests: XCTestCase, @unchecked Sendable {
     
     var sut: WindowController!
     var mockWindow: MockNSWindow!
     
     override func setUp() {
         super.setUp()
-        mockWindow = MockNSWindow()
-        sut = WindowController()
+        MainActor.assumeIsolated {
+            mockWindow = MockNSWindow()
+            sut = WindowController()
+        }
     }
     
     override func tearDown() {
-        sut = nil
-        mockWindow = nil
+        MainActor.assumeIsolated {
+            sut = nil
+            mockWindow = nil
+        }
         super.tearDown()
     }
     

@@ -31,7 +31,10 @@ enum SlideShowError: LocalizedError, Equatable {
 final class SlideShowService: SlideShowServiceProtocol {
     
     // MARK: - Properties
-    
+
+    /// Accepted timer intervals: 1 second to 30 minutes.
+    static let validIntervalRange: ClosedRange<TimeInterval> = 1.0...1800.0
+
     private var timer: Timer?
     private var _currentInterval: TimeInterval?
     private let logger = Logger.shared
@@ -59,8 +62,7 @@ final class SlideShowService: SlideShowServiceProtocol {
     // MARK: - Public Methods
     
     func startTimer(interval: TimeInterval, action: @escaping @MainActor () -> Void) -> Result<Void, SlideShowError> {
-        // Validate interval (1 second to 30 minutes)
-        guard interval >= 1.0 && interval <= 1800.0 else {
+        guard Self.validIntervalRange.contains(interval) else {
             logger.error("Invalid timer interval: \(interval). Must be between 1 and 1800 seconds.")
             return .failure(.invalidInterval(interval))
         }
@@ -102,50 +104,5 @@ final class SlideShowService: SlideShowServiceProtocol {
         _currentInterval = nil
         
         logger.debug("SlideShow timer stopped")
-    }
-}
-
-// MARK: - Mock Implementation
-
-@MainActor
-final class MockSlideShowService: SlideShowServiceProtocol {
-    var isRunning: Bool = false
-    var currentInterval: TimeInterval?
-
-    private var mockAction: (@MainActor () -> Void)?
-    private var shouldFailStart: Bool = false
-    /// For testing: allow intervals below 1.0 second
-    var allowShortIntervals: Bool = true
-
-    func startTimer(interval: TimeInterval, action: @escaping @MainActor () -> Void) -> Result<Void, SlideShowError> {
-        guard !shouldFailStart else {
-            return .failure(.invalidInterval(interval))
-        }
-
-        // For testing: optionally skip the 1.0 minimum interval check
-        let minInterval: TimeInterval = allowShortIntervals ? 0.01 : 1.0
-        guard interval >= minInterval && interval <= 1800.0 else {
-            return .failure(.invalidInterval(interval))
-        }
-
-        isRunning = true
-        currentInterval = interval
-        mockAction = action
-        return .success(())
-    }
-    
-    func stopTimer() {
-        isRunning = false
-        currentInterval = nil
-        mockAction = nil
-    }
-    
-    // Test helpers
-    func simulateTimerFire() {
-        mockAction?()
-    }
-    
-    func setShouldFailStart(_ shouldFail: Bool) {
-        shouldFailStart = shouldFail
     }
 }

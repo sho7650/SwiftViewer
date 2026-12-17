@@ -9,8 +9,10 @@ import XCTest
 import AppKit
 @testable import SwiftViewer
 
+// XCTest runs setUp, each test and tearDown on the main thread, so the fixtures are
+// main-thread confined; `@unchecked Sendable` lets setUp hand them to `MainActor.assumeIsolated`.
 @MainActor
-final class ImageGalleryViewModelTests: XCTestCase {
+final class ImageGalleryViewModelTests: XCTestCase, @unchecked Sendable {
     
     var sut: ImageGalleryViewModel!
     var mockFileManagerService: MockFileManagerService!
@@ -20,23 +22,27 @@ final class ImageGalleryViewModelTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        mockFileManagerService = MockFileManagerService()
-        mockImagePipeline = MockImagePipeline()
-        mockSettingsManager = MockSettingsManager()
-        mockContainer = MockDependencyContainer(
-            fileManagerService: mockFileManagerService,
-            imagePipeline: mockImagePipeline,
-            settingsManager: mockSettingsManager
-        )
-        sut = ImageGalleryViewModel(dependencies: mockContainer)
+        MainActor.assumeIsolated {
+            mockFileManagerService = MockFileManagerService()
+            mockImagePipeline = MockImagePipeline()
+            mockSettingsManager = MockSettingsManager()
+            mockContainer = MockDependencyContainer(
+                fileManagerService: mockFileManagerService,
+                imagePipeline: mockImagePipeline,
+                settingsManager: mockSettingsManager
+            )
+            sut = ImageGalleryViewModel(dependencies: mockContainer)
+        }
     }
 
     override func tearDown() {
-        sut = nil
-        mockContainer = nil
-        mockFileManagerService = nil
-        mockImagePipeline = nil
-        mockSettingsManager = nil
+        MainActor.assumeIsolated {
+            sut = nil
+            mockContainer = nil
+            mockFileManagerService = nil
+            mockImagePipeline = nil
+            mockSettingsManager = nil
+        }
         super.tearDown()
     }
     

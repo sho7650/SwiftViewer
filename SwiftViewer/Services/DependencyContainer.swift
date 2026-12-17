@@ -38,23 +38,3 @@ final class DependencyContainer: DependencyContainerProtocol, @unchecked Sendabl
         SlideShowService()
     }()
 }
-
-final class MockDependencyContainer: DependencyContainerProtocol {
-    var fileManagerService: FileManagerServiceProtocol
-    var imagePipeline: ImagePipelineProtocol
-    var settingsManager: SettingsManagerProtocol
-
-    @MainActor lazy var slideShowService: SlideShowServiceProtocol = {
-        MockSlideShowService()
-    }()
-
-    init(
-        fileManagerService: FileManagerServiceProtocol = MockFileManagerService(),
-        imagePipeline: ImagePipelineProtocol = MockImagePipeline(),
-        settingsManager: SettingsManagerProtocol = MockSettingsManager()
-    ) {
-        self.fileManagerService = fileManagerService
-        self.imagePipeline = imagePipeline
-        self.settingsManager = settingsManager
-    }
-}

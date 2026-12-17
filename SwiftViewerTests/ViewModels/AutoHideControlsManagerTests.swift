@@ -8,19 +8,25 @@
 import XCTest
 @testable import SwiftViewer
 
+// XCTest runs setUp, each test and tearDown on the main thread, so the fixtures are
+// main-thread confined; `@unchecked Sendable` lets setUp hand them to `MainActor.assumeIsolated`.
 @MainActor
-final class AutoHideControlsManagerStandaloneTests: XCTestCase {
+final class AutoHideControlsManagerStandaloneTests: XCTestCase, @unchecked Sendable {
 
     var sut: AutoHideControlsManager!
 
     override func setUp() {
         super.setUp()
-        sut = AutoHideControlsManager(imageGalleryViewModel: nil)
+        MainActor.assumeIsolated {
+            sut = AutoHideControlsManager(imageGalleryViewModel: nil)
+        }
     }
 
     override func tearDown() {
-        sut.cleanupTimer()
-        sut = nil
+        MainActor.assumeIsolated {
+            sut.cleanupTimer()
+            sut = nil
+        }
         super.tearDown()
     }
 

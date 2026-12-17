@@ -9,8 +9,10 @@ import XCTest
 import SwiftUI
 @testable import SwiftViewer
 
+// XCTest runs setUp, each test and tearDown on the main thread, so the fixtures are
+// main-thread confined; `@unchecked Sendable` lets setUp hand them to `MainActor.assumeIsolated`.
 @MainActor
-final class ImageGalleryViewBlurTests: XCTestCase {
+final class ImageGalleryViewBlurTests: XCTestCase, @unchecked Sendable {
 
     private var mockFileManagerService: MockFileManagerService!
     private var mockImagePipeline: MockImagePipeline!
@@ -19,33 +21,37 @@ final class ImageGalleryViewBlurTests: XCTestCase {
     private var viewModel: ImageGalleryViewModel!
     private var testImage: NSImage!
 
-    override func setUpWithError() throws {
+    override func setUp() {
         super.setUp()
-        mockFileManagerService = MockFileManagerService()
-        mockImagePipeline = MockImagePipeline()
-        mockSettingsManager = MockSettingsManager()
-        mockContainer = MockDependencyContainer(
-            fileManagerService: mockFileManagerService,
-            imagePipeline: mockImagePipeline,
-            settingsManager: mockSettingsManager
-        )
-        viewModel = ImageGalleryViewModel(dependencies: mockContainer)
+        MainActor.assumeIsolated {
+            mockFileManagerService = MockFileManagerService()
+            mockImagePipeline = MockImagePipeline()
+            mockSettingsManager = MockSettingsManager()
+            mockContainer = MockDependencyContainer(
+                fileManagerService: mockFileManagerService,
+                imagePipeline: mockImagePipeline,
+                settingsManager: mockSettingsManager
+            )
+            viewModel = ImageGalleryViewModel(dependencies: mockContainer)
 
-        // Create a test image
-        testImage = NSImage(size: NSSize(width: 200, height: 150))
-        testImage.lockFocus()
-        NSColor.green.set()
-        NSRect(origin: .zero, size: NSSize(width: 200, height: 150)).fill()
-        testImage.unlockFocus()
+            // Create a test image
+            testImage = NSImage(size: NSSize(width: 200, height: 150))
+            testImage.lockFocus()
+            NSColor.green.set()
+            NSRect(origin: .zero, size: NSSize(width: 200, height: 150)).fill()
+            testImage.unlockFocus()
+        }
     }
 
-    override func tearDownWithError() throws {
-        mockFileManagerService = nil
-        mockImagePipeline = nil
-        mockSettingsManager = nil
-        mockContainer = nil
-        viewModel = nil
-        testImage = nil
+    override func tearDown() {
+        MainActor.assumeIsolated {
+            mockFileManagerService = nil
+            mockImagePipeline = nil
+            mockSettingsManager = nil
+            mockContainer = nil
+            viewModel = nil
+            testImage = nil
+        }
         super.tearDown()
     }
     

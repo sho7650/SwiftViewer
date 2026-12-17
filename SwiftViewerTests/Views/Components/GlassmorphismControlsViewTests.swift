@@ -9,6 +9,7 @@ import XCTest
 import SwiftUI
 @testable import SwiftViewer
 
+@MainActor
 final class GlassmorphismControlsViewTests: XCTestCase {
     
     
@@ -38,11 +39,6 @@ final class GlassmorphismControlsViewTests: XCTestCase {
     }
     
     func test_glassmorphismControls_hasCorrectGlassParameters() {
-        // Given
-        let expectedRadius: CGFloat = 16
-        let expectedMaterial = Material.ultraThinMaterial
-        let expectedGradientOpacity: Double = 0.4
-        
         // When
         let controlsView = GlassmorphismControlsView(
             isSlideShowRunning: false,
@@ -93,12 +89,6 @@ final class GlassmorphismControlsViewTests: XCTestCase {
     
     func test_glassmorphismControls_handlesButtonInteractions() {
         // Given
-        var previousCalled = false
-        var slideShowToggled = false
-        var nextCalled = false
-        var repeatToggled = false
-        var progressTapped = false
-        
         let controlsView = GlassmorphismControlsView(
             isSlideShowRunning: false,
             currentIndex: 1,
@@ -107,11 +97,11 @@ final class GlassmorphismControlsViewTests: XCTestCase {
             isLeftKeyPressed: false,
             isSpaceKeyPressed: false,
             isRightKeyPressed: false,
-            onPrevious: { previousCalled = true },
-            onToggleSlideShow: { slideShowToggled = true },
-            onNext: { nextCalled = true },
-            onToggleRepeat: { repeatToggled = true },
-            onProgressTapped: { _ in progressTapped = true }
+            onPrevious: {},
+            onToggleSlideShow: {},
+            onNext: {},
+            onToggleRepeat: {},
+            onProgressTapped: { _ in }
         )
         
         // When & Then

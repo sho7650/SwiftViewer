@@ -8,40 +8,49 @@
 import XCTest
 @testable import SwiftViewer
 
+// XCTest runs setUp, each test and tearDown on the main thread, so the fixtures are
+// main-thread confined; `@unchecked Sendable` lets setUp hand them to `MainActor.assumeIsolated`.
 @MainActor
-final class RepeatModeTests: XCTestCase {
+final class RepeatModeTests: XCTestCase, @unchecked Sendable {
     
     var mockContainer: MockDependencyContainer!
     var mockNavigator: MockImageNavigator!
     var slideShowViewModel: SlideShowViewModel!
     var imageViewerViewModel: ImageGalleryViewModel!
     var contentViewModel: ContentViewModel!
+    /// Real settings persisted to a test-only suite, never the app's standard defaults.
+    var isolatedSettings: SettingsManager!
+
+    private static let suiteName = "SwiftViewerTests.RepeatModeTests"
     
     override func setUp() {
         super.setUp()
-        mockContainer = MockDependencyContainer()
-        mockNavigator = MockImageNavigator()
-        slideShowViewModel = SlideShowViewModel(
-            slideShowService: mockContainer.slideShowService,
-            imageNavigator: mockNavigator,
-            settingsManager: mockContainer.settingsManager
-        )
-        imageViewerViewModel = ImageGalleryViewModel(dependencies: mockContainer)
-        contentViewModel = ContentViewModel()
-        
-        // Reset shared settings to known state
-        DependencyContainer.shared.settingsManager.repeatEnabled = false
+        MainActor.assumeIsolated {
+            mockContainer = MockDependencyContainer()
+            mockNavigator = MockImageNavigator()
+            slideShowViewModel = SlideShowViewModel(
+                slideShowService: mockContainer.slideShowService,
+                imageNavigator: mockNavigator,
+                settingsManager: mockContainer.settingsManager
+            )
+            imageViewerViewModel = ImageGalleryViewModel(dependencies: mockContainer)
+            UserDefaults().removePersistentDomain(forName: Self.suiteName)
+            isolatedSettings = SettingsManager(userDefaults: UserDefaults(suiteName: Self.suiteName)!)
+            contentViewModel = ContentViewModel(settingsManager: isolatedSettings)
+        }
     }
     
     override func tearDown() {
-        // Clean up shared settings state
-        DependencyContainer.shared.settingsManager.repeatEnabled = false
-        
-        slideShowViewModel = nil
-        imageViewerViewModel = nil
-        mockNavigator = nil
-        mockContainer = nil
-        contentViewModel = nil
+        MainActor.assumeIsolated {
+            UserDefaults().removePersistentDomain(forName: Self.suiteName)
+            isolatedSettings = nil
+
+            slideShowViewModel = nil
+            imageViewerViewModel = nil
+            mockNavigator = nil
+            mockContainer = nil
+            contentViewModel = nil
+        }
         super.tearDown()
     }
     
@@ -168,10 +177,10 @@ final class RepeatModeTests: XCTestCase {
     
     func test_contentViewModel_initializes_with_saved_repeat_setting() {
         // Set repeat in settings
-        DependencyContainer.shared.settingsManager.repeatEnabled = true
+        isolatedSettings.repeatEnabled = true
         
         // Create new content view model
-        let newContentViewModel = ContentViewModel()
+        let newContentViewModel = ContentViewModel(settingsManager: isolatedSettings)
         
         // Should initialize with saved setting
         XCTAssertTrue(newContentViewModel.isRepeatEnabled)
@@ -182,11 +191,11 @@ final class RepeatModeTests: XCTestCase {
         
         contentViewModel.toggleRepeat()
         XCTAssertTrue(contentViewModel.isRepeatEnabled)
-        XCTAssertTrue(DependencyContainer.shared.settingsManager.repeatEnabled)
+        XCTAssertTrue(isolatedSettings.repeatEnabled)
         
         contentViewModel.toggleRepeat()
         XCTAssertFalse(contentViewModel.isRepeatEnabled)
-        XCTAssertFalse(DependencyContainer.shared.settingsManager.repeatEnabled)
+        XCTAssertFalse(isolatedSettings.repeatEnabled)
     }
     
     func test_contentViewModel_toggleRepeat_posts_notification() {

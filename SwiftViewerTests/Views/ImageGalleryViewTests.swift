@@ -9,8 +9,10 @@ import XCTest
 import SwiftUI
 @testable import SwiftViewer
 
+// XCTest runs setUp, each test and tearDown on the main thread, so the fixtures are
+// main-thread confined; `@unchecked Sendable` lets setUp hand them to `MainActor.assumeIsolated`.
 @MainActor
-final class ImageGalleryViewTests: XCTestCase {
+final class ImageGalleryViewTests: XCTestCase, @unchecked Sendable {
     
     var mockContainer: MockDependencyContainer!
     var viewModel: ImageGalleryViewModel!
@@ -18,16 +20,20 @@ final class ImageGalleryViewTests: XCTestCase {
     
     override func setUp() {
         super.setUp()
-        mockContainer = MockDependencyContainer()
-        viewModel = ImageGalleryViewModel(dependencies: mockContainer)
-        // Pass the ViewModel as a property, not creating new state
-        galleryView = ImageGalleryView(viewModel: viewModel)
+        MainActor.assumeIsolated {
+            mockContainer = MockDependencyContainer()
+            viewModel = ImageGalleryViewModel(dependencies: mockContainer)
+            // Pass the ViewModel as a property, not creating new state
+            galleryView = ImageGalleryView(viewModel: viewModel)
+        }
     }
     
     override func tearDown() {
-        galleryView = nil
-        viewModel = nil
-        mockContainer = nil
+        MainActor.assumeIsolated {
+            galleryView = nil
+            viewModel = nil
+            mockContainer = nil
+        }
         super.tearDown()
     }
     
@@ -369,7 +375,7 @@ final class ImageGalleryViewTests: XCTestCase {
             ImageFile(url: URL(fileURLWithPath: "/test/animation.Gif"), fileName: "animation.Gif", fileSize: 1024000, createdDate: Date())
         ]
         
-        for (index, gifFile) in gifFiles.enumerated() {
+        for gifFile in gifFiles {
             viewModel.imageFiles = [gifFile]
             viewModel.currentIndex = 0
             viewModel.isLoading = false

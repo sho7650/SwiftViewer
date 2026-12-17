@@ -356,6 +356,8 @@ struct SettingsView: View {
     }
 }
 
+#if DEBUG
 #Preview {
     SettingsView(settingsManager: MockSettingsManager())
 }
+#endif

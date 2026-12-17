@@ -9,21 +9,35 @@ import XCTest
 import SwiftUI
 @testable import SwiftViewer
 
+// XCTest runs setUp, each test and tearDown on the main thread, so the fixtures are
+// main-thread confined; `@unchecked Sendable` lets setUp hand them to `MainActor.assumeIsolated`.
 @MainActor
-final class ContentViewMenuTests: XCTestCase {
+final class ContentViewMenuTests: XCTestCase, @unchecked Sendable {
     
     var contentView: ContentView!
     var contentViewModel: ContentViewModel!
+    /// Real settings persisted to a test-only suite, never the app's standard defaults.
+    var isolatedSettings: SettingsManager!
+
+    private static let suiteName = "SwiftViewerTests.ContentViewMenuTests"
     
     override func setUp() {
         super.setUp()
-        contentViewModel = ContentViewModel()
-        contentView = ContentView()
+        MainActor.assumeIsolated {
+            UserDefaults().removePersistentDomain(forName: Self.suiteName)
+            isolatedSettings = SettingsManager(userDefaults: UserDefaults(suiteName: Self.suiteName)!)
+            contentViewModel = ContentViewModel(settingsManager: isolatedSettings)
+            contentView = ContentView()
+        }
     }
     
     override func tearDown() {
-        contentView = nil
-        contentViewModel = nil
+        MainActor.assumeIsolated {
+            contentView = nil
+            contentViewModel = nil
+            isolatedSettings = nil
+            UserDefaults().removePersistentDomain(forName: Self.suiteName)
+        }
         super.tearDown()
     }
     
@@ -93,7 +107,7 @@ final class ContentViewMenuTests: XCTestCase {
     
     func test_menu_sort_integration_with_settings() {
         // Get the settings manager
-        let settingsManager = DependencyContainer.shared.settingsManager
+        let settingsManager: SettingsManagerProtocol = isolatedSettings
         let initialSort = settingsManager.sortType
         
         // Update sort through content view model
@@ -120,7 +134,7 @@ final class ContentViewMenuTests: XCTestCase {
             XCTAssertEqual(contentViewModel.currentSortType, sortType)
             
             // Verify persistence
-            let settingsManager = DependencyContainer.shared.settingsManager
+            let settingsManager: SettingsManagerProtocol = isolatedSettings
             XCTAssertEqual(settingsManager.sortType, sortType)
         }
     }

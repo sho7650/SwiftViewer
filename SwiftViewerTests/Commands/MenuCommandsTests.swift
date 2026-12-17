@@ -9,8 +9,10 @@ import XCTest
 import SwiftUI
 @testable import SwiftViewer
 
+// XCTest runs setUp, each test and tearDown on the main thread, so the fixtures are
+// main-thread confined; `@unchecked Sendable` lets setUp hand them to `MainActor.assumeIsolated`.
 @MainActor
-final class MenuCommandsTests: XCTestCase {
+final class MenuCommandsTests: XCTestCase, @unchecked Sendable {
     
     var contentViewModel: ContentViewModel!
     var mockSettingsManager: MockSettingsManager!
@@ -18,21 +20,24 @@ final class MenuCommandsTests: XCTestCase {
     
     override func setUp() {
         super.setUp()
-        
-        // Store original container
-        originalContainer = DependencyContainer.shared
-        
-        // Create mock settings manager
-        mockSettingsManager = MockSettingsManager()
-        
-        // Create content view model with mock settings
-        contentViewModel = ContentViewModel(settingsManager: mockSettingsManager)
+        MainActor.assumeIsolated {
+            // Store original container
+            originalContainer = DependencyContainer.shared
+
+            // Create mock settings manager
+            mockSettingsManager = MockSettingsManager()
+
+            // Create content view model with mock settings
+            contentViewModel = ContentViewModel(settingsManager: mockSettingsManager)
+        }
     }
     
     override func tearDown() {
-        contentViewModel = nil
-        mockSettingsManager = nil
-        originalContainer = nil
+        MainActor.assumeIsolated {
+            contentViewModel = nil
+            mockSettingsManager = nil
+            originalContainer = nil
+        }
         super.tearDown()
     }
     
@@ -210,6 +215,7 @@ final class MenuCommandsTests: XCTestCase {
 
 // MARK: - MenuCommands Structure Tests
 
+@MainActor
 final class MenuCommandsStructureTests: XCTestCase {
     
     func test_menuCommands_initialization() {

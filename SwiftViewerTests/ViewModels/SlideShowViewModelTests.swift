@@ -9,8 +9,10 @@ import XCTest
 import Observation
 @testable import SwiftViewer
 
+// XCTest runs setUp, each test and tearDown on the main thread, so the fixtures are
+// main-thread confined; `@unchecked Sendable` lets setUp hand them to `MainActor.assumeIsolated`.
 @MainActor
-final class SlideShowViewModelTests: XCTestCase {
+final class SlideShowViewModelTests: XCTestCase, @unchecked Sendable {
     
     var sut: SlideShowViewModel!
     var mockSlideShowService: MockSlideShowService!
@@ -19,22 +21,26 @@ final class SlideShowViewModelTests: XCTestCase {
     
     override func setUp() {
         super.setUp()
-        mockSlideShowService = MockSlideShowService()
-        mockImageGalleryViewModel = MockImageGalleryViewModel()
-        mockSettingsManager = MockSettingsManager()
-        sut = SlideShowViewModel(
-            slideShowService: mockSlideShowService,
-            imageNavigator: mockImageGalleryViewModel,
-            settingsManager: mockSettingsManager
-        )
+        MainActor.assumeIsolated {
+            mockSlideShowService = MockSlideShowService()
+            mockImageGalleryViewModel = MockImageGalleryViewModel()
+            mockSettingsManager = MockSettingsManager()
+            sut = SlideShowViewModel(
+                slideShowService: mockSlideShowService,
+                imageNavigator: mockImageGalleryViewModel,
+                settingsManager: mockSettingsManager
+            )
+        }
     }
     
     override func tearDown() {
-        sut.stopSlideShow()
-        sut = nil
-        mockSlideShowService = nil
-        mockImageGalleryViewModel = nil
-        mockSettingsManager = nil
+        MainActor.assumeIsolated {
+            sut.stopSlideShow()
+            sut = nil
+            mockSlideShowService = nil
+            mockImageGalleryViewModel = nil
+            mockSettingsManager = nil
+        }
         super.tearDown()
     }
     
@@ -112,7 +118,7 @@ final class SlideShowViewModelTests: XCTestCase {
     func test_startSlideShow_callsNextImageOnTimer() {
         let expectation = XCTestExpectation(description: "Navigation method called")
         
-        sut.startSlideShow(interval: 0.1)
+        sut.startSlideShow(interval: 1.0)
         
         mockSlideShowService.simulateTimerFire()
         
@@ -128,7 +134,7 @@ final class SlideShowViewModelTests: XCTestCase {
     func test_startSlideShow_handlesMultipleTimerFires() {
         let expectation = XCTestExpectation(description: "Multiple navigation calls")
         
-        sut.startSlideShow(interval: 0.1)
+        sut.startSlideShow(interval: 1.0)
         
         mockSlideShowService.simulateTimerFire()
         mockSlideShowService.simulateTimerFire()
@@ -172,7 +178,7 @@ final class SlideShowViewModelTests: XCTestCase {
     }
     
     func test_stopSlideShow_preventsTimerCallbacks() {
-        sut.startSlideShow(interval: 0.1)
+        sut.startSlideShow(interval: 1.0)
         sut.stopSlideShow()
         
         mockSlideShowService.simulateTimerFire()
@@ -239,6 +245,13 @@ final class SlideShowViewModelTests: XCTestCase {
         
         sut.startSlideShow(interval: -1)
         XCTAssertFalse(sut.isRunning)
+    }
+
+    func test_startSlideShow_doesNotStart_whenIntervalIsBelowOneSecond() {
+        sut.startSlideShow(interval: 0.5)
+
+        XCTAssertFalse(sut.isRunning)
+        XCTAssertFalse(mockSlideShowService.isRunning)
     }
     
     // MARK: - Settings Integration Tests

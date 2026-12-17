@@ -8,8 +8,10 @@
 import XCTest
 @testable import SwiftViewer
 
+// XCTest runs setUp, each test and tearDown on the main thread, so the fixtures are
+// main-thread confined; `@unchecked Sendable` lets setUp hand them to `MainActor.assumeIsolated`.
 @MainActor
-final class AutoHideControlsManagerTests: XCTestCase {
+final class AutoHideControlsManagerTests: XCTestCase, @unchecked Sendable {
     
     var mockContainer: MockDependencyContainer!
     var viewModel: ImageGalleryViewModel!
@@ -19,32 +21,36 @@ final class AutoHideControlsManagerTests: XCTestCase {
     
     override func setUp() {
         super.setUp()
-        mockContainer = MockDependencyContainer()
-        mockNavigator = MockImageNavigator()
-        viewModel = ImageGalleryViewModel(dependencies: mockContainer)
-        slideShowViewModel = SlideShowViewModel(
-            slideShowService: mockContainer.slideShowService,
-            imageNavigator: mockNavigator,
-            settingsManager: mockContainer.settingsManager
-        )
-        
-        autoHideManager = AutoHideControlsManager(
-            imageGalleryViewModel: viewModel
-        )
-        
-        // Setup some test images
-        let testImages = createTestImageFiles(count: 3)
-        viewModel.imageFiles = testImages
-        mockNavigator.imageFiles = testImages
+        MainActor.assumeIsolated {
+            mockContainer = MockDependencyContainer()
+            mockNavigator = MockImageNavigator()
+            viewModel = ImageGalleryViewModel(dependencies: mockContainer)
+            slideShowViewModel = SlideShowViewModel(
+                slideShowService: mockContainer.slideShowService,
+                imageNavigator: mockNavigator,
+                settingsManager: mockContainer.settingsManager
+            )
+
+            autoHideManager = AutoHideControlsManager(
+                imageGalleryViewModel: viewModel
+            )
+
+            // Setup some test images
+            let testImages = createTestImageFiles(count: 3)
+            viewModel.imageFiles = testImages
+            mockNavigator.imageFiles = testImages
+        }
     }
     
     override func tearDown() {
-        autoHideManager.cleanupTimer()
-        autoHideManager = nil
-        slideShowViewModel = nil
-        viewModel = nil
-        mockNavigator = nil
-        mockContainer = nil
+        MainActor.assumeIsolated {
+            autoHideManager.cleanupTimer()
+            autoHideManager = nil
+            slideShowViewModel = nil
+            viewModel = nil
+            mockNavigator = nil
+            mockContainer = nil
+        }
         super.tearDown()
     }
     

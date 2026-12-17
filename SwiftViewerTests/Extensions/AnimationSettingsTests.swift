@@ -9,18 +9,24 @@ import XCTest
 import SwiftUI
 @testable import SwiftViewer
 
+// XCTest runs setUp, each test and tearDown on the main thread, so the fixtures are
+// main-thread confined; `@unchecked Sendable` lets setUp hand them to `MainActor.assumeIsolated`.
 @MainActor
-final class AnimationSettingsTests: XCTestCase {
+final class AnimationSettingsTests: XCTestCase, @unchecked Sendable {
     
     var mockContainer: MockDependencyContainer!
     
     override func setUp() {
         super.setUp()
-        mockContainer = MockDependencyContainer()
+        MainActor.assumeIsolated {
+            mockContainer = MockDependencyContainer()
+        }
     }
     
     override func tearDown() {
-        mockContainer = nil
+        MainActor.assumeIsolated {
+            mockContainer = nil
+        }
         super.tearDown()
     }
     
