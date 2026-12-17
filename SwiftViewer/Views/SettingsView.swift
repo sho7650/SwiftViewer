@@ -9,9 +9,6 @@ import SwiftUI
 
 extension Notification.Name {
     static let slideShowIntervalChanged = Notification.Name("slideShowIntervalChanged")
-    static let autoHideDelayChanged = Notification.Name("autoHideDelayChanged")
-    static let animationDurationsChanged = Notification.Name("animationDurationsChanged")
-    static let blurSettingsChanged = Notification.Name("blurSettingsChanged")
     static let transitionTypeChanged = Notification.Name("transitionTypeChanged")
 }
 
@@ -200,7 +197,6 @@ struct SettingsView: View {
                         .frame(maxWidth: 500)
                         .onChange(of: blurRadius) { _, newValue in
                             settingsManager.blurRadius = newValue
-                            NotificationCenter.default.post(name: .blurSettingsChanged, object: nil)
                         }
                         
                         Text(String(format: "%.0f", blurRadius))
@@ -215,7 +211,6 @@ struct SettingsView: View {
                         .frame(maxWidth: 500)
                         .onChange(of: blurOpacity) { _, newValue in
                             settingsManager.blurOpacity = newValue
-                            NotificationCenter.default.post(name: .blurSettingsChanged, object: nil)
                         }
                         
                         Text(String(format: "%.1f", blurOpacity))
@@ -272,7 +267,6 @@ struct SettingsView: View {
                     .frame(maxWidth: 500)
                     .onChange(of: autoHideDelay) { _, newValue in
                         settingsManager.autoHideDelay = newValue
-                        NotificationCenter.default.post(name: .autoHideDelayChanged, object: nil)
                     }
                     
                     Text(String(format: "%.1fs", autoHideDelay))
@@ -357,7 +351,6 @@ struct SettingsView: View {
             set: { newValue in
                 animationDurations[type] = newValue
                 settingsManager.animationDurations = animationDurations
-                NotificationCenter.default.post(name: .animationDurationsChanged, object: nil)
             }
         )
     }

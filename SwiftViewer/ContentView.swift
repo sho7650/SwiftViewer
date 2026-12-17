@@ -12,7 +12,6 @@ struct ContentView: View {
     @State private var selectedFolderURL: URL?
     @State private var imageGalleryViewModel: ImageGalleryViewModel
     @State private var isImageViewerActive = false
-    @State private var isFullscreen = false
     @State private var currentLoadingTaskID: UUID?
     @FocusState private var isContentViewFocused: Bool
     
@@ -39,7 +38,6 @@ struct ContentView: View {
         }
         .focusedValue(\.sortSelectionAction) { sortType in
             contentViewModel.updateSortType(sortType)
-            handleSortChange(sortType)
         }
         .focusedValue(\.displayModeAction) { displayMode in
             handleDisplayModeChange(displayMode)
@@ -73,7 +71,7 @@ struct ContentView: View {
             isContentViewFocused = true
         }
         .onReceive(NotificationCenter.default.publisher(for: .sortTypeChanged)) { notification in
-            if let sortType = notification.object as? SortType {
+            if notification.object is SortType {
                 Task { @MainActor in
                     await imageGalleryViewModel.refreshWithCurrentSort()
                 }
@@ -168,10 +166,6 @@ struct ContentView: View {
         alert.runModal()
     }
     
-    
-    private func handleSortChange(_ sortType: SortType) {
-        contentViewModel.updateSortType(sortType)
-    }
     
     private func handleDisplayModeChange(_ displayMode: DisplayMode) {
         contentViewModel.updateDisplayMode(displayMode)

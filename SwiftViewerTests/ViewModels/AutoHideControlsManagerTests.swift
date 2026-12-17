@@ -15,7 +15,7 @@ final class AutoHideControlsManagerStandaloneTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        sut = AutoHideControlsManager(slideShowViewModel: nil, imageGalleryViewModel: nil)
+        sut = AutoHideControlsManager(imageGalleryViewModel: nil)
     }
 
     override func tearDown() {
@@ -70,7 +70,7 @@ final class AutoHideControlsManagerStandaloneTests: XCTestCase {
     // MARK: - Auto-Hide Conditions
 
     func test_shouldAllowAutoHide_noViewModels_returnsTrue() {
-        let manager = AutoHideControlsManager(slideShowViewModel: nil, imageGalleryViewModel: nil)
+        let manager = AutoHideControlsManager(imageGalleryViewModel: nil)
 
         XCTAssertTrue(manager.shouldAllowAutoHide())
     }
@@ -80,7 +80,7 @@ final class AutoHideControlsManagerStandaloneTests: XCTestCase {
         let galleryVM = ImageGalleryViewModel(dependencies: mockDeps)
         galleryVM.isLoading = true
 
-        let manager = AutoHideControlsManager(slideShowViewModel: nil, imageGalleryViewModel: galleryVM)
+        let manager = AutoHideControlsManager(imageGalleryViewModel: galleryVM)
 
         XCTAssertFalse(manager.shouldAllowAutoHide())
     }
@@ -90,7 +90,7 @@ final class AutoHideControlsManagerStandaloneTests: XCTestCase {
         let galleryVM = ImageGalleryViewModel(dependencies: mockDeps)
         galleryVM.errorMessage = "Test error"
 
-        let manager = AutoHideControlsManager(slideShowViewModel: nil, imageGalleryViewModel: galleryVM)
+        let manager = AutoHideControlsManager(imageGalleryViewModel: galleryVM)
 
         XCTAssertFalse(manager.shouldAllowAutoHide())
     }
@@ -98,7 +98,7 @@ final class AutoHideControlsManagerStandaloneTests: XCTestCase {
     // MARK: - Mock
 
     func test_mockAutoHide_tracksRegisterActivityCalls() {
-        let mock = MockAutoHideControlsManager(slideShowViewModel: nil, imageGalleryViewModel: nil)
+        let mock = MockAutoHideControlsManager(imageGalleryViewModel: nil)
 
         mock.registerActivity()
         mock.registerActivity()
@@ -108,7 +108,7 @@ final class AutoHideControlsManagerStandaloneTests: XCTestCase {
     }
 
     func test_mockAutoHide_simulateTimerFire_hidesWhenAllowed() {
-        let mock = MockAutoHideControlsManager(slideShowViewModel: nil, imageGalleryViewModel: nil)
+        let mock = MockAutoHideControlsManager(imageGalleryViewModel: nil)
         mock.mockShouldAllowAutoHide = true
 
         mock.simulateTimerFire()
@@ -118,7 +118,7 @@ final class AutoHideControlsManagerStandaloneTests: XCTestCase {
     }
 
     func test_mockAutoHide_simulateTimerFire_doesNotHideWhenDisallowed() {
-        let mock = MockAutoHideControlsManager(slideShowViewModel: nil, imageGalleryViewModel: nil)
+        let mock = MockAutoHideControlsManager(imageGalleryViewModel: nil)
         mock.mockShouldAllowAutoHide = false
 
         mock.simulateTimerFire()

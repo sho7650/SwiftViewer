@@ -29,7 +29,6 @@ final class AutoHideControlsManagerTests: XCTestCase {
         )
         
         autoHideManager = AutoHideControlsManager(
-            slideShowViewModel: slideShowViewModel,
             imageGalleryViewModel: viewModel
         )
         
@@ -169,7 +168,6 @@ final class AutoHideControlsManagerTests: XCTestCase {
     
     func test_mockManager_tracksActivityCalls() {
         let mockManager = MockAutoHideControlsManager(
-            slideShowViewModel: slideShowViewModel,
             imageGalleryViewModel: viewModel
         )
         
@@ -187,7 +185,6 @@ final class AutoHideControlsManagerTests: XCTestCase {
     
     func test_mockManager_canSimulateTimerFire() {
         let mockManager = MockAutoHideControlsManager(
-            slideShowViewModel: slideShowViewModel,
             imageGalleryViewModel: viewModel
         )
         
@@ -210,7 +207,6 @@ final class AutoHideControlsManagerTests: XCTestCase {
     
     func test_mockManager_canOverrideShouldAllowAutoHide() {
         let mockManager = MockAutoHideControlsManager(
-            slideShowViewModel: slideShowViewModel,
             imageGalleryViewModel: viewModel
         )
         
@@ -229,7 +225,6 @@ final class AutoHideControlsManagerTests: XCTestCase {
     
     func test_mockManager_simulateAutoHideCheck_usesRealLogic() {
         let mockManager = MockAutoHideControlsManager(
-            slideShowViewModel: slideShowViewModel,
             imageGalleryViewModel: viewModel
         )
         
@@ -257,7 +252,6 @@ final class AutoHideControlsManagerTests: XCTestCase {
     func test_deinit_cleansUpTimer() {
         // Create manager in a scope
         var manager: AutoHideControlsManager? = AutoHideControlsManager(
-            slideShowViewModel: slideShowViewModel,
             imageGalleryViewModel: viewModel
         )
         

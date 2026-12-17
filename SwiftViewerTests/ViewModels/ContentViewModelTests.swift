@@ -103,12 +103,6 @@ final class ContentViewModelTests: XCTestCase {
         XCTAssertFalse(sut.isFullscreen)
     }
 
-    func test_toggleFullscreen_postsNotification() {
-        assertPostsNotification(.fullscreenToggled) {
-            sut.toggleFullscreen()
-        }
-    }
-
     // MARK: - Repeat Management
 
     func test_toggleRepeat_togglesState() {
@@ -145,11 +139,5 @@ final class ContentViewModelTests: XCTestCase {
         sut.updateWindowPosition(.alwaysOnBottom)
 
         XCTAssertEqual(mockSettings.windowPosition, .alwaysOnBottom)
-    }
-
-    func test_updateWindowPosition_postsNotification() {
-        assertPostsNotification(.windowPositionChanged) {
-            sut.updateWindowPosition(.alwaysOnTop)
-        }
     }
 }

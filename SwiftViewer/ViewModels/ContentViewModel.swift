@@ -54,7 +54,6 @@ final class ContentViewModel {
     
     func toggleFullscreen() {
         isFullscreen.toggle()
-        NotificationCenter.default.post(name: .fullscreenToggled, object: isFullscreen)
     }
     
     // MARK: - Repeat Management
@@ -73,7 +72,5 @@ final class ContentViewModel {
         
         // Apply window level change immediately
         WindowController.shared.setWindowLevel(position)
-        
-        NotificationCenter.default.post(name: .windowPositionChanged, object: position)
     }
 }

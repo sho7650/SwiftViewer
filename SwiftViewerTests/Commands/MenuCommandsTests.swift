@@ -105,27 +105,11 @@ final class MenuCommandsTests: XCTestCase {
     }
     
     func test_contentViewModel_toggleFullscreen() {
-        let expectation = XCTestExpectation(description: "Fullscreen toggle notification")
-        
-        let observer = NotificationCenter.default.addObserver(
-            forName: .fullscreenToggled,
-            object: nil,
-            queue: .main
-        ) { notification in
-            if let isFullscreen = notification.object as? Bool {
-                XCTAssertTrue(isFullscreen)
-                expectation.fulfill()
-            }
-        }
-        
         XCTAssertFalse(contentViewModel.isFullscreen)
         
         contentViewModel.toggleFullscreen()
         
         XCTAssertTrue(contentViewModel.isFullscreen)
-        
-        wait(for: [expectation], timeout: 1.0)
-        NotificationCenter.default.removeObserver(observer)
         
         // Toggle again
         contentViewModel.toggleFullscreen()
@@ -159,7 +143,7 @@ final class MenuCommandsTests: XCTestCase {
         let names: [Notification.Name] = [
             .sortTypeChanged,
             .displayModeChanged,
-            .fullscreenToggled,
+            .repeatModeChanged,
             .slideShowIntervalChanged
         ]
         

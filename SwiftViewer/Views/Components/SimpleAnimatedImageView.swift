@@ -124,25 +124,6 @@ struct SimpleAnimatedImageView: View {
         timer?.invalidate()
         timer = nil
     }
-    
-    // MARK: - Playback Controls
-    func pause() {
-        isPlaying = false
-        stopAnimation()
-    }
-    
-    func resume() {
-        isPlaying = true
-        startAnimation()
-    }
-    
-    func togglePlayback() {
-        if isPlaying {
-            pause()
-        } else {
-            resume()
-        }
-    }
 }
 
 // MARK: - Preview

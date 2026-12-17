@@ -22,7 +22,6 @@ class AutoHideControlsManager {
     private var hideTimer: Timer?
 
     // Dependencies for state checking
-    private weak var slideShowViewModel: SlideShowViewModel?
     private weak var imageGalleryViewModel: ImageGalleryViewModel?
     private let settingsManager: SettingsManagerProtocol
 
@@ -34,18 +33,11 @@ class AutoHideControlsManager {
     // MARK: - Initialization
 
     init(
-        slideShowViewModel: SlideShowViewModel?,
         imageGalleryViewModel: ImageGalleryViewModel?,
         settingsManager: SettingsManagerProtocol = DependencyContainer.shared.settingsManager
     ) {
-        self.slideShowViewModel = slideShowViewModel
         self.imageGalleryViewModel = imageGalleryViewModel
         self.settingsManager = settingsManager
-    }
-    
-    deinit {
-        // Note: Timer cleanup will be handled automatically when the object is deallocated
-        // Swift 6 strict concurrency doesn't allow accessing actor-isolated properties in deinit
     }
     
     // MARK: - Public Methods
@@ -135,12 +127,10 @@ final class MockAutoHideControlsManager: AutoHideControlsManager {
     var registerActivityCallCount: Int = 0
     
     override init(
-        slideShowViewModel: SlideShowViewModel?,
         imageGalleryViewModel: ImageGalleryViewModel?,
         settingsManager: SettingsManagerProtocol = DependencyContainer.shared.settingsManager
     ) {
         super.init(
-            slideShowViewModel: slideShowViewModel,
             imageGalleryViewModel: imageGalleryViewModel,
             settingsManager: settingsManager
         )

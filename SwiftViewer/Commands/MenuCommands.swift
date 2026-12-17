@@ -241,7 +241,5 @@ struct MenuCommands: Commands {
 extension Notification.Name {
     static let sortTypeChanged = Notification.Name("sortTypeChanged")
     static let displayModeChanged = Notification.Name("displayModeChanged")
-    static let fullscreenToggled = Notification.Name("fullscreenToggled")
     static let repeatModeChanged = Notification.Name("repeatModeChanged")
-    static let windowPositionChanged = Notification.Name("windowPositionChanged")
 }

@@ -36,7 +36,7 @@ final class ContentViewMenuTests: XCTestCase {
     
     // MARK: - ContentViewModel Tests
     
-    func test_handleSortChange_updates_contentViewModel() {
+    func test_updateSortType_updates_contentViewModel() {
         let initialSort = contentViewModel.currentSortType
         
         // Choose a different sort type than the initial one

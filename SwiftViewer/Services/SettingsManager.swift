@@ -21,7 +21,6 @@ protocol SettingsManagerProtocol: AnyObject {
     var blurOpacity: Double { get set }
     var loggingLevel: LogLevel { get set }
     var windowPosition: WindowPosition { get set }
-    var slideShowPresetIntervals: [TimeInterval] { get }
     
     // Image transition support
     var transitionType: TransitionType { get set }
@@ -231,11 +230,6 @@ final class SettingsManager: SettingsManagerProtocol {
         }
     }
     
-    var slideShowPresetIntervals: [TimeInterval] {
-        // Read-only property
-        return [1, 2, 3, 5, 10, 20, 30, 60, 120, 300, 600, 1200, 1800]
-    }
-    
     var transitionType: TransitionType {
         get {
             if let transitionString = userDefaults.string(forKey: SettingsKeys.transitionType),
@@ -306,7 +300,6 @@ final class MockSettingsManager: SettingsManagerProtocol {
     var blurOpacity: Double = 0.3
     var loggingLevel: LogLevel = .info
     var windowPosition: WindowPosition = .normal
-    var slideShowPresetIntervals: [TimeInterval] = [1, 2, 3, 5, 10, 20, 30, 60, 120, 300, 600, 1200, 1800]
     
     // Image transition support
     var transitionType: TransitionType = .crossDissolve

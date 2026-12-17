@@ -243,12 +243,4 @@ final class ImageGalleryViewModel {
         guard hasImages else { return "0 / 0" }
         return "\(currentIndex + 1) / \(imageFiles.count)"
     }
-    
-    var canNavigateNext: Bool {
-        hasImages && currentIndex < imageFiles.count - 1
-    }
-    
-    var canNavigatePrevious: Bool {
-        hasImages && currentIndex > 0
-    }
 }

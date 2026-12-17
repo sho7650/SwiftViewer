@@ -11,7 +11,6 @@ struct FolderSelectionView: View {
     let onFolderSelected: (URL) -> Void
     
     @State private var isDragOver = false
-    @State private var isShowingFilePicker = false
     
     /// Check if debug overlay is enabled from UserDefaults
     private var isDebugModeEnabled: Bool {

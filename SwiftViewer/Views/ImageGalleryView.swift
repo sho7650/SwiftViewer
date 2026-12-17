@@ -42,7 +42,6 @@ struct ImageGalleryView: View {
         )
         self._slideShowViewModel = State(initialValue: slideShowVM)
         self._autoHideManager = State(initialValue: AutoHideControlsManager(
-            slideShowViewModel: slideShowVM,
             imageGalleryViewModel: viewModel,
             settingsManager: dependencies.settingsManager
         ))

@@ -224,11 +224,6 @@ final class SettingsManagerTests: XCTestCase {
         XCTAssertEqual(newSettings.windowPosition, .alwaysOnTop)
     }
     
-    func test_slideShowPresetIntervals_returnsCorrectValues() {
-        let expected: [TimeInterval] = [1, 2, 3, 5, 10, 20, 30, 60, 120, 300, 600, 1200, 1800]
-        XCTAssertEqual(sut.slideShowPresetIntervals, expected)
-    }
-    
     // MARK: - Transition Type Tests
     
     func test_transitionType_returnsDefaultValue_whenNotSet() {
@@ -297,7 +292,6 @@ final class SettingsManagerTests: XCTestCase {
         XCTAssertEqual(mockSettings.blurOpacity, 0.3)
         XCTAssertEqual(mockSettings.loggingLevel, .info)
         XCTAssertEqual(mockSettings.windowPosition, .normal)
-        XCTAssertEqual(mockSettings.slideShowPresetIntervals.count, 13)
         XCTAssertEqual(mockSettings.transitionType, .crossDissolve)
     }
 }
