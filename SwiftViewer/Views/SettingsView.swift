@@ -123,7 +123,7 @@ struct SettingsView: View {
                         .frame(width: 60, alignment: .trailing)
                 }
                 
-                Text("Time between images during slideshow (1 - 1800 seconds)")
+                Text("Time between images during slideshow (\(SettingsRanges.describe(SettingsRanges.slideshowInterval, fractionDigits: 0)) seconds)")
                     .font(.caption)
                     .foregroundColor(.secondary)
                     .padding(.leading, 100)
@@ -191,7 +191,7 @@ struct SettingsView: View {
                         .fontWeight(.medium)
                     
                     HStack {
-                        Slider(value: $blurRadius, in: 0.0...50.0, step: 1.0) {
+                        Slider(value: $blurRadius, in: SettingsRanges.blurRadius, step: 1.0) {
                             Text("Blur Radius")
                         }
                         .frame(maxWidth: 500)
@@ -205,7 +205,7 @@ struct SettingsView: View {
                     }
                     
                     HStack {
-                        Slider(value: $blurOpacity, in: 0.0...1.0, step: 0.1) {
+                        Slider(value: $blurOpacity, in: SettingsRanges.blurOpacity, step: 0.1) {
                             Text("Blur Opacity")
                         }
                         .frame(maxWidth: 500)
@@ -229,7 +229,7 @@ struct SettingsView: View {
                         HStack {
                             Slider(
                                 value: bindingForAnimationType(type),
-                                in: type.configurableRange ?? 0.1...1.0,
+                                in: type.configurableRange ?? SettingsRanges.animationDuration,
                                 step: 0.1
                             ) {
                                 Text("\(type.displayName) Duration")
@@ -242,7 +242,7 @@ struct SettingsView: View {
                         }
                     }
                     
-                    Text("Only transition duration is configurable (0.1 - 5.0 seconds)")
+                    Text("Only transition duration is configurable (\(SettingsRanges.describe(SettingsRanges.animationDuration, fractionDigits: 1)) seconds)")
                         .font(.caption)
                         .foregroundColor(.secondary)
                         .padding(.leading, 120)
@@ -261,7 +261,7 @@ struct SettingsView: View {
             
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Slider(value: $autoHideDelay, in: 1.0...60.0, step: 1.0) {
+                    Slider(value: $autoHideDelay, in: SettingsRanges.autoHideDelay, step: 1.0) {
                         Text("Auto-hide Delay")
                     }
                     .frame(maxWidth: 500)
@@ -274,7 +274,7 @@ struct SettingsView: View {
                         .frame(width: 50, alignment: .trailing)
                 }
                 
-                Text("Time before controls automatically hide (1.0 - 60.0 seconds)")
+                Text("Time before controls automatically hide (\(SettingsRanges.describe(SettingsRanges.autoHideDelay, fractionDigits: 1)) seconds)")
                     .font(.caption)
                     .foregroundColor(.secondary)
                     .padding(.leading, 120)

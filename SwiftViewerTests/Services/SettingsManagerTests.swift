@@ -80,13 +80,13 @@ final class SettingsManagerTests: XCTestCase {
     func test_slideShowInterval_validatesMinimumValue() {
         sut.slideShowInterval = 0.5
         
-        XCTAssertEqual(sut.slideShowInterval, 1.0, "Should clamp to minimum 1.0 seconds")
+        XCTAssertEqual(sut.slideShowInterval, SettingsRanges.slideshowInterval.lowerBound, "Should clamp to minimum")
     }
     
     func test_slideShowInterval_validatesMaximumValue() {
         sut.slideShowInterval = 2000.0
         
-        XCTAssertEqual(sut.slideShowInterval, 1800.0, "Should clamp to maximum 1800 seconds")
+        XCTAssertEqual(sut.slideShowInterval, SettingsRanges.slideshowInterval.upperBound, "Should clamp to maximum")
     }
     
     // MARK: - Other Settings Independence Tests
@@ -142,17 +142,33 @@ final class SettingsManagerTests: XCTestCase {
     
     func test_autoHideDelay_validatesRange() {
         sut.autoHideDelay = 0.5
-        XCTAssertEqual(sut.autoHideDelay, 1.0, "Should clamp to minimum")
+        XCTAssertEqual(sut.autoHideDelay, SettingsRanges.autoHideDelay.lowerBound, "Should clamp to minimum")
         
         sut.autoHideDelay = 100.0
-        XCTAssertEqual(sut.autoHideDelay, 60.0, "Should clamp to maximum")
+        XCTAssertEqual(sut.autoHideDelay, SettingsRanges.autoHideDelay.upperBound, "Should clamp to maximum")
     }
     
     func test_animationDurations_returnsDefaultValues() {
         let durations = sut.animationDurations
         XCTAssertEqual(durations[.control], 0.3)
-        XCTAssertEqual(durations[.transition], 0.2)
+        XCTAssertEqual(durations[.transition], 0.3)
         XCTAssertEqual(durations[.feedback], 0.1)
+    }
+
+    func test_animationDurations_transitionDefaultIsPointThreeSeconds_whenNotSet() {
+        XCTAssertEqual(sut.animationDurations[.transition], 0.3)
+    }
+
+    func test_animationDurations_matchesSettingsDefaults_forEveryType() {
+        XCTAssertEqual(sut.animationDurations, SettingsDefaults.animationDurations)
+        XCTAssertEqual(sut.animationDurations.count, AnimationType.allCases.count)
+    }
+
+    func test_animationDuration_fallsBackToTypeDefault_whenTypeMissing() {
+        sut.animationDurations = [.control: 0.5]
+
+        XCTAssertEqual(sut.animationDuration(for: .control), 0.5)
+        XCTAssertEqual(sut.animationDuration(for: .transition), 0.3)
     }
     
     func test_animationDurations_persistsValues() {
@@ -175,10 +191,10 @@ final class SettingsManagerTests: XCTestCase {
     
     func test_blurRadius_validatesRange() {
         sut.blurRadius = -10.0
-        XCTAssertEqual(sut.blurRadius, 0.0, "Should clamp to minimum")
+        XCTAssertEqual(sut.blurRadius, SettingsRanges.blurRadius.lowerBound, "Should clamp to minimum")
         
         sut.blurRadius = 100.0
-        XCTAssertEqual(sut.blurRadius, 50.0, "Should clamp to maximum")
+        XCTAssertEqual(sut.blurRadius, SettingsRanges.blurRadius.upperBound, "Should clamp to maximum")
     }
     
     func test_blurOpacity_returnsDefaultValue() {
@@ -187,10 +203,10 @@ final class SettingsManagerTests: XCTestCase {
     
     func test_blurOpacity_validatesRange() {
         sut.blurOpacity = -0.5
-        XCTAssertEqual(sut.blurOpacity, 0.0, "Should clamp to minimum")
+        XCTAssertEqual(sut.blurOpacity, SettingsRanges.blurOpacity.lowerBound, "Should clamp to minimum")
         
         sut.blurOpacity = 1.5
-        XCTAssertEqual(sut.blurOpacity, 1.0, "Should clamp to maximum")
+        XCTAssertEqual(sut.blurOpacity, SettingsRanges.blurOpacity.upperBound, "Should clamp to maximum")
     }
     
     func test_blurOpacity_handlesZeroCorrectly() {
@@ -224,6 +240,76 @@ final class SettingsManagerTests: XCTestCase {
         XCTAssertEqual(newSettings.windowPosition, .alwaysOnTop)
     }
     
+    // MARK: - Defaults and Ranges
+
+    func test_allProperties_returnSettingsDefaults_whenNotSet() {
+        XCTAssertEqual(sut.slideShowInterval, SettingsDefaults.slideShowInterval)
+        XCTAssertEqual(sut.sortType, SettingsDefaults.sortType)
+        XCTAssertEqual(sut.autoHideDelay, SettingsDefaults.autoHideDelay)
+        XCTAssertEqual(sut.blurRadius, SettingsDefaults.blurRadius)
+        XCTAssertEqual(sut.blurOpacity, SettingsDefaults.blurOpacity)
+        XCTAssertEqual(sut.loggingLevel, SettingsDefaults.loggingLevel)
+        XCTAssertEqual(sut.windowPosition, SettingsDefaults.windowPosition)
+        XCTAssertEqual(sut.transitionType, SettingsDefaults.transitionType)
+        XCTAssertEqual(sut.cacheMemoryLimitPercentage, SettingsDefaults.cacheMemoryLimitPercentage)
+        XCTAssertEqual(sut.cacheCountLimit, SettingsDefaults.cacheCountLimit)
+        XCTAssertEqual(sut.cachePreloadWindow, SettingsDefaults.cachePreloadWindow)
+    }
+
+    func test_cacheSettings_clampToSettingsRanges() {
+        sut.cacheMemoryLimitPercentage = 0.1
+        XCTAssertEqual(sut.cacheMemoryLimitPercentage, SettingsRanges.cacheMemoryPercentage.lowerBound)
+        sut.cacheMemoryLimitPercentage = 99
+        XCTAssertEqual(sut.cacheMemoryLimitPercentage, SettingsRanges.cacheMemoryPercentage.upperBound)
+
+        sut.cacheCountLimit = 1
+        XCTAssertEqual(sut.cacheCountLimit, SettingsRanges.cacheCountLimit.lowerBound)
+        sut.cacheCountLimit = 5000
+        XCTAssertEqual(sut.cacheCountLimit, SettingsRanges.cacheCountLimit.upperBound)
+
+        sut.cachePreloadWindow = -5
+        XCTAssertEqual(sut.cachePreloadWindow, SettingsRanges.cachePreloadWindow.lowerBound)
+        sut.cachePreloadWindow = 500
+        XCTAssertEqual(sut.cachePreloadWindow, SettingsRanges.cachePreloadWindow.upperBound)
+    }
+
+    func test_blurOpacity_storesUnderSettingsKeys() {
+        sut.blurOpacity = 0.6
+
+        XCTAssertEqual(mockUserDefaults.double(forKey: SettingsKeys.blurOpacity), 0.6)
+        XCTAssertTrue(mockUserDefaults.bool(forKey: SettingsKeys.blurOpacitySet))
+    }
+
+    // MARK: - Sort Type Persistence
+
+    func test_sortType_readsPreviouslyStoredStrings() {
+        let stored: [String: SortType] = [
+            "name_ascending": .name(ascending: true),
+            "name_descending": .name(ascending: false),
+            "date_ascending": .date(ascending: true),
+            "date_descending": .date(ascending: false),
+            "size_ascending": .size(ascending: true),
+            "size_descending": .size(ascending: false),
+            "random": .random
+        ]
+        for (string, expected) in stored {
+            mockUserDefaults.set(string, forKey: SettingsKeys.sortType)
+            XCTAssertEqual(sut.sortType, expected, "Stored string \(string)")
+        }
+    }
+
+    func test_sortType_writesStorageKey() {
+        sut.sortType = .size(ascending: false)
+
+        XCTAssertEqual(mockUserDefaults.string(forKey: SettingsKeys.sortType), "size_descending")
+    }
+
+    func test_sortType_fallsBackToDefault_withUnknownString() {
+        mockUserDefaults.set("bogus", forKey: SettingsKeys.sortType)
+
+        XCTAssertEqual(sut.sortType, SettingsDefaults.sortType)
+    }
+
     // MARK: - Transition Type Tests
     
     func test_transitionType_returnsDefaultValue_whenNotSet() {
@@ -287,7 +373,8 @@ final class SettingsManagerTests: XCTestCase {
         let mockSettings = MockSettingsManager()
         
         XCTAssertEqual(mockSettings.autoHideDelay, 3.0)
-        XCTAssertEqual(mockSettings.animationDurations[.control], 0.3)
+        XCTAssertEqual(mockSettings.animationDurations, SettingsDefaults.animationDurations)
+        XCTAssertEqual(mockSettings.animationDurations[.transition], 0.3)
         XCTAssertEqual(mockSettings.blurRadius, 20.0)
         XCTAssertEqual(mockSettings.blurOpacity, 0.3)
         XCTAssertEqual(mockSettings.loggingLevel, .info)

@@ -20,7 +20,7 @@ enum AnimationDurationProvider {
 
     /// Wires the provider to a settings manager. Call once from the app entry point.
     static func configure(with settingsManager: SettingsManagerProtocol) {
-        duration = { settingsManager.animationDurations[$0] ?? $0.defaultDuration }
+        duration = { settingsManager.animationDuration(for: $0) }
     }
 }
 

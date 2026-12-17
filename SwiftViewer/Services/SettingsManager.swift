@@ -31,6 +31,13 @@ protocol SettingsManagerProtocol: AnyObject {
     var cachePreloadWindow: Int { get set } // Number of neighbouring images to preload
 }
 
+extension SettingsManagerProtocol {
+    /// Duration for an animation type, falling back to its default when none is stored.
+    func animationDuration(for type: AnimationType) -> TimeInterval {
+        animationDurations[type] ?? type.defaultDuration
+    }
+}
+
 enum SettingsKeys {
     static let debugLoggingEnabled = "debugLoggingEnabled"
     static let loggingLevel = "loggingLevel"
@@ -61,17 +68,12 @@ final class SettingsManager: SettingsManagerProtocol {
     var slideShowInterval: TimeInterval {
         get {
             let interval = userDefaults.double(forKey: SettingsKeys.slideShowInterval)
-            return interval > 0 ? interval : 10.0
+            return interval > 0 ? interval : SettingsDefaults.slideShowInterval
         }
         set {
-            let validatedValue = validateSlideShowInterval(newValue)
+            let validatedValue = SettingsRanges.slideshowInterval.clamp(newValue)
             userDefaults.set(validatedValue, forKey: SettingsKeys.slideShowInterval)
         }
-    }
-    
-    private func validateSlideShowInterval(_ interval: TimeInterval) -> TimeInterval {
-        // Allow intervals from 1 to 1800 seconds (30 minutes)
-        return max(1.0, min(1800.0, interval))
     }
     
     var repeatEnabled: Bool {
@@ -85,11 +87,11 @@ final class SettingsManager: SettingsManagerProtocol {
     
     var sortType: SortType {
         get {
-            let sortTypeRaw = userDefaults.string(forKey: SettingsKeys.sortType) ?? "name_ascending"
-            return parseSortType(from: sortTypeRaw)
+            userDefaults.string(forKey: SettingsKeys.sortType)
+                .flatMap(SortType.init(storageKey:)) ?? SettingsDefaults.sortType
         }
         set {
-            userDefaults.set(sortTypeString(from: newValue), forKey: SettingsKeys.sortType)
+            userDefaults.set(newValue.storageKey, forKey: SettingsKeys.sortType)
         }
     }
     
@@ -102,49 +104,15 @@ final class SettingsManager: SettingsManagerProtocol {
         }
     }
     
-    private func parseSortType(from string: String) -> SortType {
-        switch string {
-        case "name_ascending":
-            return .name(ascending: true)
-        case "name_descending":
-            return .name(ascending: false)
-        case "date_ascending":
-            return .date(ascending: true)
-        case "date_descending":
-            return .date(ascending: false)
-        case "size_ascending":
-            return .size(ascending: true)
-        case "size_descending":
-            return .size(ascending: false)
-        case "random":
-            return .random
-        default:
-            return .name(ascending: true)
-        }
-    }
-    
-    private func sortTypeString(from sortType: SortType) -> String {
-        switch sortType {
-        case .name(let ascending):
-            return ascending ? "name_ascending" : "name_descending"
-        case .date(let ascending):
-            return ascending ? "date_ascending" : "date_descending"
-        case .size(let ascending):
-            return ascending ? "size_ascending" : "size_descending"
-        case .random:
-            return "random"
-        }
-    }
-    
     // MARK: - Phase 1 New Properties
     
     var autoHideDelay: TimeInterval {
         get {
             let delay = userDefaults.double(forKey: SettingsKeys.autoHideDelay)
-            return delay > 0 ? delay : 3.0 // Default 3 seconds
+            return delay > 0 ? delay : SettingsDefaults.autoHideDelay
         }
         set {
-            let validatedValue = max(1.0, min(60.0, newValue))
+            let validatedValue = SettingsRanges.autoHideDelay.clamp(newValue)
             userDefaults.set(validatedValue, forKey: SettingsKeys.autoHideDelay)
         }
     }
@@ -152,13 +120,13 @@ final class SettingsManager: SettingsManagerProtocol {
     var animationDurations: [AnimationType: TimeInterval] {
         get {
             guard let data = userDefaults.data(forKey: SettingsKeys.animationDurations) else {
-                return Self.defaultAnimationDurations
+                return SettingsDefaults.animationDurations
             }
             do {
                 return try JSONDecoder().decode([AnimationType: TimeInterval].self, from: data)
             } catch {
                 Logger.shared.warning("Failed to decode animationDurations: \(error.localizedDescription)")
-                return Self.defaultAnimationDurations
+                return SettingsDefaults.animationDurations
             }
         }
         set {
@@ -170,20 +138,17 @@ final class SettingsManager: SettingsManagerProtocol {
             }
         }
     }
-
-    private static let defaultAnimationDurations: [AnimationType: TimeInterval] =
-        [.control: 0.3, .transition: 0.2, .feedback: 0.1, .ui: 0.2]
     
     var blurRadius: Double {
         get {
             let radius = userDefaults.double(forKey: SettingsKeys.blurRadius)
             if radius == 0 && !userDefaults.bool(forKey: SettingsKeys.blurRadiusSet) {
-                return 20.0 // Default 20
+                return SettingsDefaults.blurRadius
             }
-            return max(0.0, min(50.0, radius)) // Always clamp
+            return SettingsRanges.blurRadius.clamp(radius)
         }
         set {
-            let validatedValue = max(0.0, min(50.0, newValue))
+            let validatedValue = SettingsRanges.blurRadius.clamp(newValue)
             userDefaults.set(validatedValue, forKey: SettingsKeys.blurRadius)
             userDefaults.set(true, forKey: SettingsKeys.blurRadiusSet)
         }
@@ -193,14 +158,14 @@ final class SettingsManager: SettingsManagerProtocol {
         get {
             let opacity = userDefaults.double(forKey: SettingsKeys.blurOpacity)
             if opacity == 0 && !userDefaults.bool(forKey: SettingsKeys.blurOpacitySet) {
-                return 0.3 // Default matches the previously hardcoded background opacity
+                return SettingsDefaults.blurOpacity
             }
             return opacity
         }
         set {
-            let validatedValue = max(0.0, min(1.0, newValue))
-            userDefaults.set(validatedValue, forKey: "blurOpacity")
-            userDefaults.set(true, forKey: "blurOpacitySet")
+            let validatedValue = SettingsRanges.blurOpacity.clamp(newValue)
+            userDefaults.set(validatedValue, forKey: SettingsKeys.blurOpacity)
+            userDefaults.set(true, forKey: SettingsKeys.blurOpacitySet)
         }
     }
     
@@ -210,7 +175,7 @@ final class SettingsManager: SettingsManagerProtocol {
                let level = LogLevel(rawValue: Int(levelString) ?? 1) {
                 return level
             }
-            return .info // Default
+            return SettingsDefaults.loggingLevel
         }
         set {
             userDefaults.set(String(newValue.rawValue), forKey: SettingsKeys.loggingLevel)
@@ -223,7 +188,7 @@ final class SettingsManager: SettingsManagerProtocol {
                let position = WindowPosition(rawValue: positionString) {
                 return position
             }
-            return .normal // Default
+            return SettingsDefaults.windowPosition
         }
         set {
             userDefaults.set(newValue.rawValue, forKey: SettingsKeys.windowPosition)
@@ -236,7 +201,7 @@ final class SettingsManager: SettingsManagerProtocol {
                let type = TransitionType(rawValue: transitionString) {
                 return type
             }
-            return .crossDissolve // Default
+            return SettingsDefaults.transitionType
         }
         set {
             userDefaults.set(newValue.rawValue, forKey: SettingsKeys.transitionType)
@@ -249,12 +214,12 @@ final class SettingsManager: SettingsManagerProtocol {
         get {
             let percentage = userDefaults.double(forKey: SettingsKeys.cacheMemoryLimitPercentage)
             if percentage == 0 && !userDefaults.bool(forKey: SettingsKeys.cacheMemoryLimitPercentageSet) {
-                return 15.0 // Default 15% of system memory
+                return SettingsDefaults.cacheMemoryLimitPercentage
             }
-            return max(1.0, min(50.0, percentage))
+            return SettingsRanges.cacheMemoryPercentage.clamp(percentage)
         }
         set {
-            let validatedValue = max(1.0, min(50.0, newValue))
+            let validatedValue = SettingsRanges.cacheMemoryPercentage.clamp(newValue)
             userDefaults.set(validatedValue, forKey: SettingsKeys.cacheMemoryLimitPercentage)
             userDefaults.set(true, forKey: SettingsKeys.cacheMemoryLimitPercentageSet)
         }
@@ -263,10 +228,10 @@ final class SettingsManager: SettingsManagerProtocol {
     var cacheCountLimit: Int {
         get {
             let limit = userDefaults.integer(forKey: SettingsKeys.cacheCountLimit)
-            return limit > 0 ? limit : 100 // Default 100 images
+            return limit > 0 ? limit : SettingsDefaults.cacheCountLimit
         }
         set {
-            let validatedValue = max(10, min(1000, newValue)) // 10 to 1000 images
+            let validatedValue = SettingsRanges.cacheCountLimit.clamp(newValue)
             userDefaults.set(validatedValue, forKey: SettingsKeys.cacheCountLimit)
         }
     }
@@ -274,10 +239,10 @@ final class SettingsManager: SettingsManagerProtocol {
     var cachePreloadWindow: Int {
         get {
             let window = userDefaults.integer(forKey: SettingsKeys.cachePreloadWindow)
-            return window > 0 ? window : 10 // Default 10 neighbours
+            return window > 0 ? window : SettingsDefaults.cachePreloadWindow
         }
         set {
-            let validatedValue = max(1, min(100, newValue)) // 1 to 100 images
+            let validatedValue = SettingsRanges.cachePreloadWindow.clamp(newValue)
             userDefaults.set(validatedValue, forKey: SettingsKeys.cachePreloadWindow)
         }
     }

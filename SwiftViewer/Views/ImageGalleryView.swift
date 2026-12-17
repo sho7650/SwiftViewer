@@ -203,7 +203,7 @@ struct ImageGalleryView: View {
                 }
             }
         }
-        .transition(transitionManager.createTransition(for: currentTransitionType, duration: settingsManager.animationDurations[.transition] ?? 0.3))
+        .transition(transitionManager.createTransition(for: currentTransitionType, duration: settingsManager.animationDuration(for: .transition)))
     }
     
     private var imageInfoOverlay: some View {

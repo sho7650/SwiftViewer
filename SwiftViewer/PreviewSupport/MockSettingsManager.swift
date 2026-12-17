@@ -9,29 +9,25 @@
 import Foundation
 
 final class MockSettingsManager: SettingsManagerProtocol {
-    var slideShowInterval: TimeInterval = 10.0
+    var slideShowInterval: TimeInterval = SettingsDefaults.slideShowInterval
     var repeatEnabled: Bool = false
-    var sortType: SortType = .name(ascending: true)
+    var sortType: SortType = SettingsDefaults.sortType
     var debugLoggingEnabled: Bool = false
     
     // Phase 1 new properties
-    var autoHideDelay: TimeInterval = 3.0
-    var animationDurations: [AnimationType: TimeInterval] = [
-        .control: 0.3,
-        .transition: 0.2,
-        .feedback: 0.1
-    ]
-    var blurRadius: Double = 20.0
-    var blurOpacity: Double = 0.3
-    var loggingLevel: LogLevel = .info
-    var windowPosition: WindowPosition = .normal
+    var autoHideDelay: TimeInterval = SettingsDefaults.autoHideDelay
+    var animationDurations: [AnimationType: TimeInterval] = SettingsDefaults.animationDurations
+    var blurRadius: Double = SettingsDefaults.blurRadius
+    var blurOpacity: Double = SettingsDefaults.blurOpacity
+    var loggingLevel: LogLevel = SettingsDefaults.loggingLevel
+    var windowPosition: WindowPosition = SettingsDefaults.windowPosition
     
     // Image transition support
-    var transitionType: TransitionType = .crossDissolve
+    var transitionType: TransitionType = SettingsDefaults.transitionType
     
     // Cache configuration properties
-    var cacheMemoryLimitPercentage: Double = 15.0
-    var cacheCountLimit: Int = 100
-    var cachePreloadWindow: Int = 10
+    var cacheMemoryLimitPercentage: Double = SettingsDefaults.cacheMemoryLimitPercentage
+    var cacheCountLimit: Int = SettingsDefaults.cacheCountLimit
+    var cachePreloadWindow: Int = SettingsDefaults.cachePreloadWindow
 }
 #endif

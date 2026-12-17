@@ -22,7 +22,9 @@ enum SlideShowError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .invalidInterval(let interval):
-            return "Invalid slideshow interval: \(interval) seconds. Please use a value between 1 and 1800 seconds."
+            let range = SettingsRanges.slideshowInterval
+            return "Invalid slideshow interval: \(interval) seconds. "
+                + "Please use a value between \(Int(range.lowerBound)) and \(Int(range.upperBound)) seconds."
         }
     }
 }
@@ -40,8 +42,8 @@ final class SlideShowService: SlideShowServiceProtocol {
 
     // MARK: - Properties
 
-    /// Accepted timer intervals: 1 second to 30 minutes.
-    static let validIntervalRange: ClosedRange<TimeInterval> = 1.0...1800.0
+    /// Accepted timer intervals, shared with the slideshow interval setting.
+    static let validIntervalRange: ClosedRange<TimeInterval> = SettingsRanges.slideshowInterval
 
     private let sleep: SleepFunction
     private var tickTask: Task<Void, Never>?
@@ -68,7 +70,7 @@ final class SlideShowService: SlideShowServiceProtocol {
 
     func startTimer(interval: TimeInterval, action: @escaping @MainActor () -> Void) -> Result<Void, SlideShowError> {
         guard Self.validIntervalRange.contains(interval) else {
-            logger.error("Invalid timer interval: \(interval). Must be between 1 and 1800 seconds.")
+            logger.error("Invalid timer interval: \(interval). \(SlideShowError.invalidInterval(interval).localizedDescription)")
             return .failure(.invalidInterval(interval))
         }
 
