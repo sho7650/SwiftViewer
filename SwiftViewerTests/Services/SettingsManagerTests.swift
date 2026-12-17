@@ -316,6 +316,32 @@ final class SettingsManagerTests: XCTestCase {
         XCTAssertEqual(sut.sortType, SettingsDefaults.sortType)
     }
 
+    // MARK: - Display Mode Persistence
+
+    func test_displayMode_defaultsToFit_whenNotSet() {
+        XCTAssertEqual(sut.displayMode, .fit)
+    }
+
+    func test_displayMode_writesStorageKey() {
+        sut.displayMode = .fill
+
+        XCTAssertEqual(mockUserDefaults.string(forKey: SettingsKeys.displayMode), "fill")
+    }
+
+    func test_displayMode_readsStoredValue_atInit() {
+        mockUserDefaults.set("fill", forKey: SettingsKeys.displayMode)
+        sut = SettingsManager(userDefaults: mockUserDefaults) // settings load at init
+
+        XCTAssertEqual(sut.displayMode, .fill)
+    }
+
+    func test_displayMode_fallsBackToDefault_withUnknownString() {
+        mockUserDefaults.set("actualSize", forKey: SettingsKeys.displayMode)
+        sut = SettingsManager(userDefaults: mockUserDefaults) // settings load at init
+
+        XCTAssertEqual(sut.displayMode, SettingsDefaults.displayMode)
+    }
+
     // MARK: - Transition Type Tests
     
     func test_transitionType_returnsDefaultValue_whenNotSet() {

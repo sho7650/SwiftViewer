@@ -11,6 +11,7 @@ import Foundation
 enum SettingsDefaults {
     static let slideShowInterval: TimeInterval = 10.0
     static let sortType: SortType = .name(ascending: true)
+    static let displayMode: DisplayMode = .fit
     static let autoHideDelay: TimeInterval = 3.0
     static let animationDurations: [AnimationType: TimeInterval] =
         Dictionary(uniqueKeysWithValues: AnimationType.allCases.map { ($0, $0.defaultDuration) })

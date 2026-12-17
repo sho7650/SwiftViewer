@@ -32,14 +32,6 @@ final class ContentViewModelTests: XCTestCase, @unchecked Sendable {
         super.tearDown()
     }
 
-    // MARK: - Helpers
-
-    private func assertPostsNotification(_ name: Notification.Name, when action: () -> Void) {
-        let expectation = expectation(forNotification: name, object: nil)
-        action()
-        wait(for: [expectation], timeout: 1.0)
-    }
-
     // MARK: - Initialization
 
     func test_init_loadsSortTypeFromSettings() {
@@ -77,10 +69,10 @@ final class ContentViewModelTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(mockSettings.sortType, .date(ascending: false))
     }
 
-    func test_updateSortType_postsNotification() {
-        assertPostsNotification(.sortTypeChanged) {
-            sut.updateSortType(.random)
-        }
+    func test_currentSortType_reflectsSettingsWrittenElsewhere() {
+        mockSettings.sortType = .random
+
+        XCTAssertEqual(sut.currentSortType, .random)
     }
 
     // MARK: - Display Mode Management
@@ -91,10 +83,17 @@ final class ContentViewModelTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(sut.currentDisplayMode, .fill)
     }
 
-    func test_updateDisplayMode_postsNotification() {
-        assertPostsNotification(.displayModeChanged) {
-            sut.updateDisplayMode(.fill)
-        }
+    func test_updateDisplayMode_persistsToSettings() {
+        sut.updateDisplayMode(.fill)
+
+        XCTAssertEqual(mockSettings.displayMode, .fill)
+    }
+
+    func test_init_loadsDisplayModeFromSettings() {
+        mockSettings.displayMode = .fill
+        let vm = ContentViewModel(settingsManager: mockSettings)
+
+        XCTAssertEqual(vm.currentDisplayMode, .fill)
     }
 
     // MARK: - Fullscreen Management
@@ -127,10 +126,13 @@ final class ContentViewModelTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(mockSettings.repeatEnabled)
     }
 
-    func test_toggleRepeat_postsNotification() {
-        assertPostsNotification(.repeatModeChanged) {
-            sut.toggleRepeat()
-        }
+    func test_toggleRepeat_afterSettingsChangedElsewhere_flipsCurrentValue() {
+        mockSettings.repeatEnabled = true
+
+        sut.toggleRepeat()
+
+        XCTAssertFalse(mockSettings.repeatEnabled)
+        XCTAssertFalse(sut.isRepeatEnabled)
     }
 
     // MARK: - Window Position Management

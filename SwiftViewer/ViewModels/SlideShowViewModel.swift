@@ -28,14 +28,11 @@ final class SlideShowViewModel {
     
     private var _isRunning: Bool = false
     
-    // Convert to stored property for @Observable reactivity
-    internal var isRepeatEnabled: Bool = false {
-        didSet {
-            // Persist through the injected settings manager (honours mocks in tests).
-            settingsManager.repeatEnabled = isRepeatEnabled
-        }
+    /// Repeat is owned by `SettingsManager`; reading through keeps every toggle path in sync.
+    var isRepeatEnabled: Bool {
+        settingsManager.repeatEnabled
     }
-    
+
     var defaultInterval: TimeInterval {
         settingsManager.slideShowInterval
     }
@@ -46,27 +43,10 @@ final class SlideShowViewModel {
         self.slideShowService = slideShowService
         self.imageNavigator = imageNavigator
         self.settingsManager = settingsManager
-        
-        // Initialize repeat enabled from settings
-        self.isRepeatEnabled = settingsManager.repeatEnabled
-        
-        // Listen for repeat mode changes from Settings panel
-        NotificationCenter.default.addObserver(
-            forName: .repeatModeChanged,
-            object: nil,
-            queue: .main
-        ) { [weak self] notification in
-            if let newValue = notification.object as? Bool {
-                MainActor.assumeIsolated {
-                    self?.isRepeatEnabled = newValue
-                }
-            }
-        }
     }
-    
-    
+
     func toggleRepeatMode() {
-        isRepeatEnabled.toggle()
+        settingsManager.repeatEnabled.toggle()
     }
     
     var isRunning: Bool {
@@ -150,11 +130,5 @@ final class SlideShowViewModel {
         } else {
             startSlideShow(interval: interval)
         }
-    }
-    
-    deinit {
-        // Note: Cannot call async methods in deinit
-        // Timer cleanup will be handled by SlideShowService's own deinit
-        NotificationCenter.default.removeObserver(self)
     }
 }

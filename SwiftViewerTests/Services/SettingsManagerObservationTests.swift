@@ -76,6 +76,18 @@ final class SettingsManagerObservationTests: XCTestCase {
         XCTAssertTrue(observed)
     }
 
+    func test_displayMode_notifiesObservers_whenChanged() {
+        let observed = changeIsObserved(read: { _ = sut.displayMode }, change: { sut.displayMode = .fill })
+
+        XCTAssertTrue(observed)
+    }
+
+    func test_repeatEnabled_notifiesObservers_whenChanged() {
+        let observed = changeIsObserved(read: { _ = sut.repeatEnabled }, change: { sut.repeatEnabled.toggle() })
+
+        XCTAssertTrue(observed)
+    }
+
     func test_unrelatedSetting_doesNotNotifyBlurRadiusObservers() {
         let observed = changeIsObserved(read: { _ = sut.blurRadius }, change: { sut.autoHideDelay = 9 })
 

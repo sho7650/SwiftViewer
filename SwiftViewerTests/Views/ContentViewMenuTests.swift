@@ -140,7 +140,7 @@ final class ContentViewMenuTests: XCTestCase, @unchecked Sendable {
     }
     
     func test_display_mode_changes() {
-        let modes: [DisplayMode] = [.fit, .fill, .actualSize]
+        let modes: [DisplayMode] = [.fit, .fill]
         
         for mode in modes {
             contentViewModel.updateDisplayMode(mode)

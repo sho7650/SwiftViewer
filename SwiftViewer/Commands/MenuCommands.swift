@@ -145,20 +145,8 @@ struct MenuCommands: Commands {
             Divider()
             
             Menu("Display Mode") {
-                Button("Fit to Window") {
-                    displayModeAction?(.fit)
-                }
-                .keyboardShortcut("1", modifiers: .command)
-                
-                Button("Fill Window") {
-                    displayModeAction?(.fill)
-                }
-                .keyboardShortcut("2", modifiers: .command)
-                
-                Button("Actual Size") {
-                    displayModeAction?(.actualSize)
-                }
-                .keyboardShortcut("3", modifiers: .command)
+                displayModeButton(.fit, shortcut: "1")
+                displayModeButton(.fill, shortcut: "2")
             }
             
             Divider()
@@ -236,10 +224,13 @@ struct MenuCommands: Commands {
 }
 
 
-// MARK: - Notification Names
+// MARK: - Display Mode Items
 
-extension Notification.Name {
-    static let sortTypeChanged = Notification.Name("sortTypeChanged")
-    static let displayModeChanged = Notification.Name("displayModeChanged")
-    static let repeatModeChanged = Notification.Name("repeatModeChanged")
+private extension MenuCommands {
+    func displayModeButton(_ mode: DisplayMode, shortcut: KeyEquivalent) -> some View {
+        Button(currentDisplayMode == mode ? "✓ \(mode.displayName)" : mode.displayName) {
+            displayModeAction?(mode)
+        }
+        .keyboardShortcut(shortcut, modifiers: .command)
+    }
 }

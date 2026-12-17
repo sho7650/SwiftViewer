@@ -254,7 +254,7 @@ Before ANY file modification, verify:
 The 2025 four-phase extension plan (settings, auto-hide, blur, window positioning, interval presets) is implemented. Remaining direction:
 
 - **Transition plugins**: keep `ImageTransitionProtocol` as the plugin interface; a safe plugin-loading mechanism and a public plugin API are future work.
-- **Display modes**: Fit and Fill only (Actual Size is being removed; decided 2026-12-17).
+- **Display modes**: Fit and Fill only (Actual Size removed; decided 2026-12-17).
 - Open requirements (cache settings UI, preload 10-1000, security-scoped bookmarks) are tracked in `SPECIFICATIONS.md`.
 
 ### Technical Standards

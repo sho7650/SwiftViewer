@@ -15,7 +15,6 @@ struct ImageGalleryView: View {
     @State private var slideShowViewModel: SlideShowViewModel
     @State private var autoHideManager: AutoHideControlsManager
     @State private var transitionManager: TransitionManager
-    @State private var currentDisplayMode: DisplayMode = .fit
     @FocusState private var isFocused: Bool
     
     private static let controlsMinimumWidth: CGFloat = 268
@@ -114,13 +113,6 @@ struct ImageGalleryView: View {
         .onChange(of: settingsManager.slideShowInterval) {
             slideShowViewModel.updateIntervalIfRunning()
         }
-        .onReceive(NotificationCenter.default.publisher(for: .displayModeChanged)) { notification in
-            if let newDisplayMode = notification.object as? DisplayMode {
-                withAnimation(.fromSettings(.transition)) {
-                    currentDisplayMode = newDisplayMode
-                }
-            }
-        }
         .ignoresSafeArea(.all)
     }
     
@@ -180,19 +172,11 @@ struct ImageGalleryView: View {
                     .id(currentImageFile.url.absoluteString)
             } else {
                 let imageId = viewModel.currentImageFile?.url.absoluteString ?? "static-image"
-                switch currentDisplayMode {
-                case .fit, .fill:
-                    Image(nsImage: image)
-                        .resizable()
-                        .aspectRatio(contentMode: currentDisplayMode == .fit ? .fit : .fill)
-                        .clipped()
-                        .id(imageId)
-                case .actualSize:
-                    ScrollView([.horizontal, .vertical]) {
-                        Image(nsImage: image)
-                            .id(imageId)
-                    }
-                }
+                Image(nsImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: settingsManager.displayMode == .fit ? .fit : .fill)
+                    .clipped()
+                    .id(imageId)
             }
         }
         .transition(transitionManager.createTransition(for: settingsManager.transitionType, duration: settingsManager.animationDuration(for: .transition)))
@@ -296,7 +280,6 @@ struct ImageGalleryView: View {
                                 withAnimation(.fromSettings(.ui)) {
                                     slideShowViewModel.toggleRepeatMode()
                                 }
-                                NotificationCenter.default.post(name: .repeatModeChanged, object: slideShowViewModel.isRepeatEnabled)
                             }
                         },
                         onProgressTapped: { index in

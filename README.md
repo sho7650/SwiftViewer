@@ -40,7 +40,7 @@ A modern, high-performance photo viewer for macOS built with Swift 6 and SwiftUI
 
 ### ⚙️ Settings & Customization
 - **Persistent preferences**: stored in `UserDefaults` and applied live
-- **Display modes**: Fit to Window, Fill Window, Actual Size
+- **Display modes**: Fit to Window, Fill Window (remembered between launches)
 - **Slideshow interval**, **transition type and duration**, **auto-hide delay**
 - **Backdrop blur**: radius and opacity
 - **Cache tuning**: memory limit (1–50 % of system RAM, default 15 %), count limit (default 100), preload window (default 10)
@@ -98,7 +98,7 @@ Download the latest release from the [Releases](https://github.com/sho7650/Swift
 | ⌘, | Open preferences |
 | ⌘F | Toggle fullscreen |
 | ⌘R | Toggle repeat mode |
-| ⌘1 / ⌘2 / ⌘3 | Fit to Window / Fill Window / Actual Size |
+| ⌘1 / ⌘2 | Fit to Window / Fill Window |
 | ⌥⌘1 / ⇧⌥⌘1 | Sort by name, A–Z / Z–A |
 | ⌥⌘2 / ⇧⌥⌘2 | Sort by date, oldest / newest first |
 | ⌥⌘3 / ⇧⌥⌘3 | Sort by size, smallest / largest first |
@@ -111,7 +111,6 @@ Download the latest release from the [Releases](https://github.com/sho7650/Swift
 ### Display Modes
 - **Fit to Window**: scale to fit while maintaining aspect ratio
 - **Fill Window**: scale to fill the entire window
-- **Actual Size**: display at original resolution
 
 ## 🏗️ Architecture
 

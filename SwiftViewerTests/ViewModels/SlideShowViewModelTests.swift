@@ -59,9 +59,8 @@ final class SlideShowViewModelTests: XCTestCase, @unchecked Sendable {
         mockSettingsManager.repeatEnabled = false
         XCTAssertFalse(sut.isRepeatEnabled)
         
-        // When: Settings change via notification
+        // When: Settings change elsewhere (Settings window, menu)
         mockSettingsManager.repeatEnabled = true
-        NotificationCenter.default.post(name: .repeatModeChanged, object: true)
         
         // Then: ViewModel reflects change immediately
         XCTAssertTrue(sut.isRepeatEnabled)
@@ -80,18 +79,18 @@ final class SlideShowViewModelTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(sut.isRepeatEnabled)
     }
     
-    func test_isRepeatEnabled_whenNotificationReceived_shouldReflectCorrectValue() {
+    func test_isRepeatEnabled_whenSettingsChangeRepeatedly_shouldReflectLatestValue() {
         // Given: Initial state
         mockSettingsManager.repeatEnabled = false
         
-        // When: Multiple notifications with different values
-        NotificationCenter.default.post(name: .repeatModeChanged, object: true)
+        // When/Then: Each settings write is visible immediately
+        mockSettingsManager.repeatEnabled = true
         XCTAssertTrue(sut.isRepeatEnabled)
         
-        NotificationCenter.default.post(name: .repeatModeChanged, object: false)
+        mockSettingsManager.repeatEnabled = false
         XCTAssertFalse(sut.isRepeatEnabled)
         
-        NotificationCenter.default.post(name: .repeatModeChanged, object: true)
+        mockSettingsManager.repeatEnabled = true
         XCTAssertTrue(sut.isRepeatEnabled)
     }
     
@@ -369,20 +368,6 @@ final class SlideShowViewModelTests: XCTestCase, @unchecked Sendable {
         
         XCTAssertEqual(sut.currentInterval, 4.0)
         XCTAssertTrue(sut.isRunning)
-    }
-    
-    func test_slideShowViewModel_notificationCenterIntegration() {
-        // This test verifies the structure for notification handling
-        // In real implementation, this would be handled by the view
-        
-        sut.startSlideShow(interval: 1.0)
-        XCTAssertEqual(sut.currentInterval, 1.0)
-        
-        // Simulate interval change via settings
-        mockSettingsManager.slideShowInterval = 3.0
-        sut.updateIntervalIfRunning()
-        
-        XCTAssertEqual(sut.currentInterval, 3.0)
     }
     
     func test_slideShowViewModel_keyboardNavigationIntegration() {

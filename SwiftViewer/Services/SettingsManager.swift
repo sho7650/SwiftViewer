@@ -14,6 +14,7 @@ enum SettingsKeys {
     static let slideShowInterval = "slideShowInterval"
     static let repeatEnabled = "repeatEnabled"
     static let sortType = "sortType"
+    static let displayMode = "displayMode"
     static let autoHideDelay = "autoHideDelay"
     static let animationDurations = "animationDurations"
     static let blurRadius = "blurRadius"
@@ -48,6 +49,10 @@ final class SettingsManager {
 
     var sortType: SortType {
         didSet { userDefaults.set(sortType.storageKey, forKey: SettingsKeys.sortType) }
+    }
+
+    var displayMode: DisplayMode {
+        didSet { userDefaults.set(displayMode.rawValue, forKey: SettingsKeys.displayMode) }
     }
 
     var debugLoggingEnabled: Bool {
@@ -115,6 +120,7 @@ final class SettingsManager {
         slideShowInterval = stored.slideShowInterval
         repeatEnabled = stored.repeatEnabled
         sortType = stored.sortType
+        displayMode = stored.displayMode
         debugLoggingEnabled = stored.debugLoggingEnabled
         autoHideDelay = stored.autoHideDelay
         animationDurations = stored.animationDurations
@@ -182,6 +188,11 @@ private struct StoredSettings {
     var sortType: SortType {
         userDefaults.string(forKey: SettingsKeys.sortType)
             .flatMap(SortType.init(storageKey:)) ?? SettingsDefaults.sortType
+    }
+
+    var displayMode: DisplayMode {
+        userDefaults.string(forKey: SettingsKeys.displayMode)
+            .flatMap(DisplayMode.init(rawValue:)) ?? SettingsDefaults.displayMode
     }
 
     var debugLoggingEnabled: Bool {

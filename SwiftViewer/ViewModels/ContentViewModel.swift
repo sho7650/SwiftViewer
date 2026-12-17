@@ -8,68 +8,62 @@
 import SwiftUI
 import Observation
 
+/// Handles menu commands for the main window.
+///
+/// Persisted state (sort, display mode, window position, repeat) is owned by
+/// `SettingsManager`; the properties here read it through so every view sees one value.
 @MainActor
 @Observable
 final class ContentViewModel {
 
-    // MARK: - Observable Properties
+    // MARK: - State
 
-    var currentSortType: SortType = .name(ascending: true)
-    var currentDisplayMode: DisplayMode = .fit
-    var currentWindowPosition: WindowPosition = .normal
     var isFullscreen: Bool = false
-    var isRepeatEnabled: Bool = false
-    
+
+    var currentSortType: SortType { settingsManager.sortType }
+    var currentDisplayMode: DisplayMode { settingsManager.displayMode }
+    var currentWindowPosition: WindowPosition { settingsManager.windowPosition }
+    var isRepeatEnabled: Bool { settingsManager.repeatEnabled }
+
     // MARK: - Dependencies
-    
+
     private let settingsManager: SettingsManager
-    
+
     // MARK: - Initialization
-    
+
     init(settingsManager: SettingsManager = DependencyContainer.shared.settingsManager) {
         self.settingsManager = settingsManager
-        
-        // Initialize from settings
-        self.currentSortType = settingsManager.sortType
-        self.isRepeatEnabled = settingsManager.repeatEnabled
-        self.currentWindowPosition = settingsManager.windowPosition
     }
-    
+
     // MARK: - Sort Management
-    
+
     func updateSortType(_ sortType: SortType) {
-        currentSortType = sortType
         settingsManager.sortType = sortType
-        NotificationCenter.default.post(name: .sortTypeChanged, object: sortType)
     }
-    
+
     // MARK: - Display Mode Management
-    
+
     func updateDisplayMode(_ displayMode: DisplayMode) {
-        currentDisplayMode = displayMode
-        NotificationCenter.default.post(name: .displayModeChanged, object: displayMode)
+        settingsManager.displayMode = displayMode
     }
-    
+
     // MARK: - Fullscreen Management
-    
+
     func toggleFullscreen() {
         isFullscreen.toggle()
     }
-    
+
     // MARK: - Repeat Management
-    
+
     func toggleRepeat() {
-        isRepeatEnabled.toggle()
-        settingsManager.repeatEnabled = isRepeatEnabled
-        NotificationCenter.default.post(name: .repeatModeChanged, object: isRepeatEnabled)
+        settingsManager.repeatEnabled.toggle()
     }
-    
+
     // MARK: - Window Position Management
-    
+
     func updateWindowPosition(_ position: WindowPosition) {
-        currentWindowPosition = position
         settingsManager.windowPosition = position
-        
+
         // Apply window level change immediately
         WindowController.shared.setWindowLevel(position)
     }

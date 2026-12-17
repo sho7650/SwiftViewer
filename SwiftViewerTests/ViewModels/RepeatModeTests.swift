@@ -64,16 +64,18 @@ final class RepeatModeTests: XCTestCase, @unchecked Sendable {
     func test_repeatEnabled_can_be_toggled() {
         XCTAssertFalse(slideShowViewModel.isRepeatEnabled)
 
-        slideShowViewModel.isRepeatEnabled = true
+        slideShowViewModel.toggleRepeatMode()
         // Persistence goes through the injected settings manager, not a global singleton.
         XCTAssertTrue(mockContainer.settingsManager.repeatEnabled)
+        XCTAssertTrue(slideShowViewModel.isRepeatEnabled)
 
-        slideShowViewModel.isRepeatEnabled = false
+        slideShowViewModel.toggleRepeatMode()
         XCTAssertFalse(mockContainer.settingsManager.repeatEnabled)
+        XCTAssertFalse(slideShowViewModel.isRepeatEnabled)
     }
 
     func test_repeatEnabled_persists_to_settings() {
-        slideShowViewModel.isRepeatEnabled = true
+        slideShowViewModel.toggleRepeatMode()
 
         // The value persists through the injected settings manager.
         XCTAssertTrue(mockContainer.settingsManager.repeatEnabled)
@@ -173,8 +175,46 @@ final class RepeatModeTests: XCTestCase, @unchecked Sendable {
         // This is tested through the timer callback logic
     }
     
+    // MARK: - Single Source of Truth
+
+    /// Regression: toggling repeat from the player bar left ContentViewModel stale,
+    /// so the next ⌘R wrote the value that was already set and appeared to do nothing.
+    func test_toggleRepeat_afterPlayerBarToggle_flipsSharedSettingBack() {
+        let settings = SettingsManager.inMemory()
+        let playerBar = SlideShowViewModel(
+            slideShowService: mockContainer.slideShowService,
+            imageNavigator: mockNavigator,
+            settingsManager: settings
+        )
+        let menu = ContentViewModel(settingsManager: settings)
+
+        playerBar.toggleRepeatMode()
+        XCTAssertTrue(settings.repeatEnabled)
+        XCTAssertTrue(menu.isRepeatEnabled)
+
+        menu.toggleRepeat()
+
+        XCTAssertFalse(settings.repeatEnabled)
+        XCTAssertFalse(playerBar.isRepeatEnabled)
+    }
+
+    func test_isRepeatEnabled_reflectsSettingsWrittenElsewhere() {
+        let settings = SettingsManager.inMemory()
+        let playerBar = SlideShowViewModel(
+            slideShowService: mockContainer.slideShowService,
+            imageNavigator: mockNavigator,
+            settingsManager: settings
+        )
+        let menu = ContentViewModel(settingsManager: settings)
+
+        settings.repeatEnabled = true
+
+        XCTAssertTrue(playerBar.isRepeatEnabled)
+        XCTAssertTrue(menu.isRepeatEnabled)
+    }
+
     // MARK: - ContentViewModel Tests
-    
+
     func test_contentViewModel_initializes_with_saved_repeat_setting() {
         // Set repeat in settings
         isolatedSettings.repeatEnabled = true
@@ -198,24 +238,16 @@ final class RepeatModeTests: XCTestCase, @unchecked Sendable {
         XCTAssertFalse(isolatedSettings.repeatEnabled)
     }
     
-    func test_contentViewModel_toggleRepeat_posts_notification() {
-        let expectation = XCTestExpectation(description: "Repeat mode change notification")
-        
-        let observer = NotificationCenter.default.addObserver(
-            forName: .repeatModeChanged,
-            object: nil,
-            queue: .main
-        ) { notification in
-            if let isEnabled = notification.object as? Bool {
-                XCTAssertTrue(isEnabled)
-                expectation.fulfill()
-            }
-        }
-        
+    func test_contentViewModel_toggleRepeat_is_seen_by_player_bar() {
+        let playerBar = SlideShowViewModel(
+            slideShowService: mockContainer.slideShowService,
+            imageNavigator: mockNavigator,
+            settingsManager: isolatedSettings
+        )
+
         contentViewModel.toggleRepeat()
 
-        wait(for: [expectation], timeout: 1.0)
-        NotificationCenter.default.removeObserver(observer)
+        XCTAssertTrue(playerBar.isRepeatEnabled)
     }
     
     // MARK: - Helper Methods

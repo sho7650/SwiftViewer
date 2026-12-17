@@ -38,18 +38,18 @@ final class MenuCommandsTests: XCTestCase, @unchecked Sendable {
     
     // MARK: - Display Mode Tests
     
-    func test_displayMode_enum_has_all_cases() {
-        let allCases = DisplayMode.allCases
-        XCTAssertEqual(allCases.count, 3)
-        XCTAssertTrue(allCases.contains(.fit))
-        XCTAssertTrue(allCases.contains(.fill))
-        XCTAssertTrue(allCases.contains(.actualSize))
+    func test_displayMode_enum_has_fit_and_fill_only() {
+        XCTAssertEqual(DisplayMode.allCases, [.fit, .fill])
     }
     
-    func test_displayMode_raw_values() {
-        XCTAssertEqual(DisplayMode.fit.rawValue, "Fit to Window")
-        XCTAssertEqual(DisplayMode.fill.rawValue, "Fill Window")
-        XCTAssertEqual(DisplayMode.actualSize.rawValue, "Actual Size")
+    func test_displayMode_raw_values_are_stable_storage_keys() {
+        XCTAssertEqual(DisplayMode.fit.rawValue, "fit")
+        XCTAssertEqual(DisplayMode.fill.rawValue, "fill")
+    }
+
+    func test_displayMode_display_names() {
+        XCTAssertEqual(DisplayMode.fit.displayName, "Fit to Window")
+        XCTAssertEqual(DisplayMode.fill.displayName, "Fill Window")
     }
     
     // MARK: - ContentViewModel Tests
@@ -61,47 +61,17 @@ final class MenuCommandsTests: XCTestCase, @unchecked Sendable {
     }
     
     func test_contentViewModel_updateSortType() {
-        let expectation = XCTestExpectation(description: "Sort type change notification")
-        
-        let observer = NotificationCenter.default.addObserver(
-            forName: .sortTypeChanged,
-            object: nil,
-            queue: .main
-        ) { notification in
-            if let sortType = notification.object as? SortType {
-                XCTAssertEqual(sortType, .date(ascending: false))
-                expectation.fulfill()
-            }
-        }
-        
         contentViewModel.updateSortType(.date(ascending: false))
         
         XCTAssertEqual(contentViewModel.currentSortType, .date(ascending: false))
-        
-        wait(for: [expectation], timeout: 1.0)
-        NotificationCenter.default.removeObserver(observer)
+        XCTAssertEqual(mockSettingsManager.sortType, .date(ascending: false))
     }
     
     func test_contentViewModel_updateDisplayMode() {
-        let expectation = XCTestExpectation(description: "Display mode change notification")
-        
-        let observer = NotificationCenter.default.addObserver(
-            forName: .displayModeChanged,
-            object: nil,
-            queue: .main
-        ) { notification in
-            if let mode = notification.object as? DisplayMode {
-                XCTAssertEqual(mode, .fill)
-                expectation.fulfill()
-            }
-        }
-        
         contentViewModel.updateDisplayMode(.fill)
         
         XCTAssertEqual(contentViewModel.currentDisplayMode, .fill)
-        
-        wait(for: [expectation], timeout: 1.0)
-        NotificationCenter.default.removeObserver(observer)
+        XCTAssertEqual(mockSettingsManager.displayMode, .fill)
     }
     
     func test_contentViewModel_toggleFullscreen() {
@@ -136,17 +106,5 @@ final class MenuCommandsTests: XCTestCase, @unchecked Sendable {
         // Should initialize with the saved sort type
         XCTAssertEqual(newContentViewModel.currentSortType, .random)
     }
-    
-    // MARK: - Notification Tests
-    
-    func test_notification_names_are_unique() {
-        let names: [Notification.Name] = [
-            .sortTypeChanged,
-            .displayModeChanged,
-            .repeatModeChanged
-        ]
-        
-        let uniqueNames = Set(names.map { $0.rawValue })
-        XCTAssertEqual(uniqueNames.count, names.count, "Notification names should be unique")
-    }
+
 }

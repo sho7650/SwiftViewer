@@ -43,14 +43,7 @@ struct SettingsView: View {
                     .frame(width: 60, alignment: .trailing)
             }
 
-            Toggle("Repeat slideshow", isOn: Binding(
-                get: { settings.repeatEnabled },
-                set: { newValue in
-                    settings.repeatEnabled = newValue
-                    // Notify SlideShowViewModel of the change
-                    NotificationCenter.default.post(name: .repeatModeChanged, object: newValue)
-                }
-            ))
+            Toggle("Repeat slideshow", isOn: $settings.repeatEnabled)
         } header: {
             Text("Slideshow")
         } footer: {

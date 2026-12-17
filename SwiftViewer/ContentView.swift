@@ -37,7 +37,7 @@ struct ContentView: View {
             openFolderPicker()
         }
         .focusedValue(\.sortSelectionAction) { sortType in
-            contentViewModel.updateSortType(sortType)
+            handleSortChange(sortType)
         }
         .focusedValue(\.displayModeAction) { displayMode in
             handleDisplayModeChange(displayMode)
@@ -69,13 +69,6 @@ struct ContentView: View {
         .onTapGesture {
             // Restore focus when user interacts with the view
             isContentViewFocused = true
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .sortTypeChanged)) { notification in
-            if notification.object is SortType {
-                Task { @MainActor in
-                    await imageGalleryViewModel.refreshWithCurrentSort()
-                }
-            }
         }
     }
     
@@ -167,11 +160,18 @@ struct ContentView: View {
     }
     
     
+    private func handleSortChange(_ sortType: SortType) {
+        contentViewModel.updateSortType(sortType)
+        Task { @MainActor in
+            await imageGalleryViewModel.refreshWithCurrentSort()
+        }
+    }
+
     private func handleDisplayModeChange(_ displayMode: DisplayMode) {
-        contentViewModel.updateDisplayMode(displayMode)
+        withAnimation(.fromSettings(.transition)) {
+            contentViewModel.updateDisplayMode(displayMode)
+        }
         Logger.shared.info("Display mode changed to: \(displayMode.rawValue)")
-        
-        // ContentViewModel.updateDisplayMode already posts .displayModeChanged
     }
     
     private func toggleFullscreen() {
