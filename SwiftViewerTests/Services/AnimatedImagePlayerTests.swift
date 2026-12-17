@@ -98,6 +98,16 @@ final class AnimatedImagePlayerTests: XCTestCase {
         XCTAssertEqual(player.state, .still)
     }
 
+    func test_play_framesLongerThanTheDecodeCeiling_doNotAnimate() {
+        let animator = ScriptedAnimator()
+        let player = makePlayer(animator: animator, info: .init(frameCount: 3, pixelWidth: 20_000, pixelHeight: 10))
+
+        player.play(url: URL(fileURLWithPath: "/tmp/strip.gif"))
+
+        XCTAssertTrue(animator.requestedURLs.isEmpty)
+        XCTAssertEqual(player.state, .still)
+    }
+
     func test_play_animatorFailure_fallsBackToStill() {
         let animator = ScriptedAnimator(status: -22141)
         let player = makePlayer(animator: animator, info: .init(frameCount: 3, pixelWidth: 10, pixelHeight: 10))

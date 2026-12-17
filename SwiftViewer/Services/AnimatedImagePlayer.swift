@@ -17,13 +17,15 @@ struct AnimatedImageInfo: Equatable, Sendable {
     let pixelWidth: Int
     let pixelHeight: Int
 
-    /// Frames larger than this are not animated: every frame would be decoded at full
-    /// size (ImageIO's animation API cannot downsample), so a crafted header could
-    /// otherwise force gigabytes of allocation per frame.
-    static let maxAnimatedPixelArea = 64_000_000
-
+    /// Frames beyond the decode caps of `DecodeTarget` are not animated: ImageIO's
+    /// animation API decodes every frame at full size (it cannot downsample), so a
+    /// crafted header could otherwise force gigabytes of allocation per frame.
     var isAnimatable: Bool {
-        frameCount > 1 && pixelWidth * pixelHeight <= Self.maxAnimatedPixelArea
+        let longEdge = CGFloat(max(pixelWidth, pixelHeight))
+        let area = CGFloat(pixelWidth) * CGFloat(pixelHeight)
+        return frameCount > 1
+            && longEdge <= DecodeTarget.maxDecodePixelSize
+            && area <= DecodeTarget.maxDecodedPixelArea
     }
 
     /// Reads the header of the image at `url`; nil when it is not a readable image.

@@ -46,6 +46,76 @@ final class DecodeTargetTests: XCTestCase {
         XCTAssertEqual(target.maxPixelSize(forImageSize: .zero), 2880)
     }
 
+    // MARK: - Memory bounds for extreme dimensions
+
+    private let uhdScreen = CGSize(width: 3840, height: 2160)
+
+    func test_maxPixelSize_fill_extremePanorama_isCappedByCeilingAndArea() {
+        let target = DecodeTarget(pixelSize: uhdScreen, displayMode: .fill)
+        let panorama = CGSize(width: 1_000_000, height: 2160)
+
+        let longEdge = target.maxPixelSize(forImageSize: panorama)
+
+        // Fill would keep scale 1 (the height already matches), i.e. ~2.16 gigapixels.
+        XCTAssertLessThanOrEqual(longEdge, DecodeTarget.maxDecodePixelSize)
+        XCTAssertLessThanOrEqual(decodedArea(panorama, longEdge: longEdge), DecodeTarget.maxDecodedPixelArea)
+    }
+
+    func test_maxPixelSize_fit_extremePanorama_staysAtTargetLongEdge() {
+        let target = DecodeTarget(pixelSize: uhdScreen, displayMode: .fit)
+
+        XCTAssertEqual(target.maxPixelSize(forImageSize: CGSize(width: 1_000_000, height: 2160)), 3840)
+    }
+
+    func test_maxPixelSize_fill_areaBudgetShrinksScale_whenCeilingIsNotReached() {
+        let target = DecodeTarget(pixelSize: CGSize(width: 10_000, height: 10_000), displayMode: .fill)
+        let image = CGSize(width: 16_000, height: 8_000) // 128 MP at scale 1
+
+        let longEdge = target.maxPixelSize(forImageSize: image)
+
+        XCTAssertLessThan(longEdge, 16_000)
+        XCTAssertLessThanOrEqual(decodedArea(image, longEdge: longEdge), DecodeTarget.maxDecodedPixelArea)
+        XCTAssertGreaterThan(decodedArea(image, longEdge: longEdge), DecodeTarget.maxDecodedPixelArea * 0.99)
+    }
+
+    func test_maxPixelSize_fit_hugeDeclaredSizeOnHugeTarget_isBounded() {
+        let target = DecodeTarget(pixelSize: CGSize(width: 50_000, height: 50_000), displayMode: .fit)
+        let image = CGSize(width: 40_000, height: 40_000)
+
+        let longEdge = target.maxPixelSize(forImageSize: image)
+
+        XCTAssertLessThanOrEqual(longEdge, DecodeTarget.maxDecodePixelSize)
+        XCTAssertLessThanOrEqual(decodedArea(image, longEdge: longEdge), DecodeTarget.maxDecodedPixelArea)
+    }
+
+    func test_maxPixelSize_unknownImageSize_onHugeTarget_isCappedByCeiling() {
+        let target = DecodeTarget(pixelSize: CGSize(width: 50_000, height: 20_000), displayMode: .fit)
+
+        XCTAssertEqual(target.maxPixelSize(forImageSize: nil), DecodeTarget.maxDecodePixelSize)
+    }
+
+    func test_maxPixelSize_fill_hugeDeclaredSize_isScaledToCoverTarget() {
+        let target = DecodeTarget(pixelSize: uhdScreen, displayMode: .fill)
+
+        XCTAssertEqual(target.maxPixelSize(forImageSize: CGSize(width: 200_000, height: 200_000)), 3840)
+    }
+
+    func test_maxPixelSize_normalPhotos_areUnchangedByTheCaps() {
+        let fit = DecodeTarget(pixelSize: uhdScreen, displayMode: .fit)
+        let fill = DecodeTarget(pixelSize: uhdScreen, displayMode: .fill)
+        let photo = CGSize(width: 8064, height: 6048) // 48 MP
+
+        XCTAssertEqual(fit.maxPixelSize(forImageSize: photo), 2880)
+        XCTAssertEqual(fill.maxPixelSize(forImageSize: photo), 3840)
+        XCTAssertEqual(fill.maxPixelSize(forImageSize: CGSize(width: 12_000, height: 2160)), 12_000)
+    }
+
+    /// Area of `image` downsampled so that its long edge is `longEdge`.
+    private func decodedArea(_ image: CGSize, longEdge: CGFloat) -> CGFloat {
+        let scale = longEdge / max(image.width, image.height)
+        return (image.width * scale) * (image.height * scale)
+    }
+
     func test_init_roundsFractionalPixelSizeUp_andRejectsZero() {
         let target = DecodeTarget(pixelSize: CGSize(width: 100.2, height: 0), displayMode: .fit)
 
