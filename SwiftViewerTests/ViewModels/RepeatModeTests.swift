@@ -36,7 +36,7 @@ final class RepeatModeTests: XCTestCase, @unchecked Sendable {
             imageViewerViewModel = ImageGalleryViewModel(dependencies: mockContainer)
             UserDefaults().removePersistentDomain(forName: Self.suiteName)
             isolatedSettings = SettingsManager(userDefaults: UserDefaults(suiteName: Self.suiteName)!)
-            contentViewModel = ContentViewModel(settingsManager: isolatedSettings)
+            contentViewModel = ContentViewModel(settingsManager: isolatedSettings, windowController: FakeWindowController())
         }
     }
     
@@ -186,13 +186,13 @@ final class RepeatModeTests: XCTestCase, @unchecked Sendable {
             imageNavigator: mockNavigator,
             settingsManager: settings
         )
-        let menu = ContentViewModel(settingsManager: settings)
+        let menu = ContentViewModel(settingsManager: settings, windowController: FakeWindowController())
 
         playerBar.toggleRepeatMode()
         XCTAssertTrue(settings.repeatEnabled)
         XCTAssertTrue(menu.isRepeatEnabled)
 
-        menu.toggleRepeat()
+        menu.isRepeatEnabled.toggle()
 
         XCTAssertFalse(settings.repeatEnabled)
         XCTAssertFalse(playerBar.isRepeatEnabled)
@@ -205,7 +205,7 @@ final class RepeatModeTests: XCTestCase, @unchecked Sendable {
             imageNavigator: mockNavigator,
             settingsManager: settings
         )
-        let menu = ContentViewModel(settingsManager: settings)
+        let menu = ContentViewModel(settingsManager: settings, windowController: FakeWindowController())
 
         settings.repeatEnabled = true
 
@@ -220,7 +220,7 @@ final class RepeatModeTests: XCTestCase, @unchecked Sendable {
         isolatedSettings.repeatEnabled = true
         
         // Create new content view model
-        let newContentViewModel = ContentViewModel(settingsManager: isolatedSettings)
+        let newContentViewModel = ContentViewModel(settingsManager: isolatedSettings, windowController: FakeWindowController())
         
         // Should initialize with saved setting
         XCTAssertTrue(newContentViewModel.isRepeatEnabled)
@@ -229,11 +229,11 @@ final class RepeatModeTests: XCTestCase, @unchecked Sendable {
     func test_contentViewModel_toggleRepeat_updates_settings() {
         XCTAssertFalse(contentViewModel.isRepeatEnabled)
         
-        contentViewModel.toggleRepeat()
+        contentViewModel.isRepeatEnabled.toggle()
         XCTAssertTrue(contentViewModel.isRepeatEnabled)
         XCTAssertTrue(isolatedSettings.repeatEnabled)
         
-        contentViewModel.toggleRepeat()
+        contentViewModel.isRepeatEnabled.toggle()
         XCTAssertFalse(contentViewModel.isRepeatEnabled)
         XCTAssertFalse(isolatedSettings.repeatEnabled)
     }
@@ -245,7 +245,7 @@ final class RepeatModeTests: XCTestCase, @unchecked Sendable {
             settingsManager: isolatedSettings
         )
 
-        contentViewModel.toggleRepeat()
+        contentViewModel.isRepeatEnabled.toggle()
 
         XCTAssertTrue(playerBar.isRepeatEnabled)
     }

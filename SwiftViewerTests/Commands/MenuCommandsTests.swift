@@ -24,7 +24,7 @@ final class MenuCommandsTests: XCTestCase, @unchecked Sendable {
             mockSettingsManager = makeIsolatedSettings()
 
             // Create content view model with mock settings
-            contentViewModel = ContentViewModel(settingsManager: mockSettingsManager)
+            contentViewModel = ContentViewModel(settingsManager: mockSettingsManager, windowController: FakeWindowController())
         }
     }
     
@@ -57,7 +57,6 @@ final class MenuCommandsTests: XCTestCase, @unchecked Sendable {
     func test_contentViewModel_initialization() {
         XCTAssertNotNil(contentViewModel)
         XCTAssertEqual(contentViewModel.currentDisplayMode, .fit)
-        XCTAssertFalse(contentViewModel.isFullscreen)
     }
     
     func test_contentViewModel_updateSortType() {
@@ -72,18 +71,6 @@ final class MenuCommandsTests: XCTestCase, @unchecked Sendable {
         
         XCTAssertEqual(contentViewModel.currentDisplayMode, .fill)
         XCTAssertEqual(mockSettingsManager.displayMode, .fill)
-    }
-    
-    func test_contentViewModel_toggleFullscreen() {
-        XCTAssertFalse(contentViewModel.isFullscreen)
-        
-        contentViewModel.toggleFullscreen()
-        
-        XCTAssertTrue(contentViewModel.isFullscreen)
-        
-        // Toggle again
-        contentViewModel.toggleFullscreen()
-        XCTAssertFalse(contentViewModel.isFullscreen)
     }
     
     // MARK: - Sort Type Integration Tests
@@ -101,10 +88,58 @@ final class MenuCommandsTests: XCTestCase, @unchecked Sendable {
         mockSettingsManager.sortType = .random
         
         // Create new content view model
-        let newContentViewModel = ContentViewModel(settingsManager: mockSettingsManager)
+        let newContentViewModel = ContentViewModel(settingsManager: mockSettingsManager, windowController: FakeWindowController())
         
         // Should initialize with the saved sort type
         XCTAssertEqual(newContentViewModel.currentSortType, .random)
     }
 
+
+    // MARK: - Menu Selection
+
+    private final class Box<Value> {
+        var value: Value
+        init(_ value: Value) { self.value = value }
+    }
+
+    private func binding<Value>(_ box: Box<Value>) -> Binding<Value> {
+        Binding(get: { box.value }, set: { box.value = $0 })
+    }
+
+    func test_menuSelection_isOnOnlyForSelectedValue() {
+        let selection = binding(Box(SortType.random))
+
+        XCTAssertTrue(MenuSelection.isSelected(SortType.random, in: selection).wrappedValue)
+        XCTAssertFalse(MenuSelection.isSelected(SortType.name(ascending: true), in: selection).wrappedValue)
+    }
+
+    func test_menuSelection_choosingAnItem_selectsItsValue() {
+        let box = Box(DisplayMode.fit)
+
+        MenuSelection.isSelected(DisplayMode.fill, in: binding(box)).wrappedValue = true
+
+        XCTAssertEqual(box.value, .fill)
+    }
+
+    func test_menuSelection_choosingTheSelectedItemAgain_keepsItSelected() {
+        let box = Box(WindowPosition.alwaysOnTop)
+
+        MenuSelection.isSelected(WindowPosition.alwaysOnTop, in: binding(box)).wrappedValue = false
+
+        XCTAssertEqual(box.value, .alwaysOnTop)
+    }
+
+    func test_menuSelection_drivesViewModelWindowPosition() {
+        let windowController = FakeWindowController()
+        let viewModel = ContentViewModel(settingsManager: mockSettingsManager, windowController: windowController)
+        let selection = Binding(
+            get: { viewModel.currentWindowPosition },
+            set: { viewModel.updateWindowPosition($0) }
+        )
+
+        MenuSelection.isSelected(WindowPosition.alwaysOnBottom, in: selection).wrappedValue = true
+
+        XCTAssertEqual(mockSettingsManager.windowPosition, .alwaysOnBottom)
+        XCTAssertEqual(windowController.levels.last, .alwaysOnBottom)
+    }
 }

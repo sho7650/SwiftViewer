@@ -7,230 +7,151 @@
 
 import SwiftUI
 
-// MARK: - Focused Values
-
-struct FolderSelectionKey: FocusedValueKey {
-    typealias Value = () -> Void
-}
-
-struct SortSelectionKey: FocusedValueKey {
-    typealias Value = (SortType) -> Void
-}
-
-struct DisplayModeSelectionKey: FocusedValueKey {
-    typealias Value = (DisplayMode) -> Void
-}
-
-struct FullscreenToggleKey: FocusedValueKey {
-    typealias Value = () -> Void
-}
-
-struct RepeatToggleKey: FocusedValueKey {
-    typealias Value = () -> Void
-}
-
-struct WindowPositionSelectionKey: FocusedValueKey {
-    typealias Value = (WindowPosition) -> Void
-}
-
-// MARK: - State Focused Values
-
-struct CurrentSortTypeKey: FocusedValueKey {
-    typealias Value = SortType
-}
-
-struct CurrentWindowPositionKey: FocusedValueKey {
-    typealias Value = WindowPosition
-}
-
-struct CurrentDisplayModeKey: FocusedValueKey {
-    typealias Value = DisplayMode
-}
-
-extension FocusedValues {
-    var openFolderAction: (() -> Void)? {
-        get { self[FolderSelectionKey.self] }
-        set { self[FolderSelectionKey.self] = newValue }
-    }
-    
-    var sortSelectionAction: ((SortType) -> Void)? {
-        get { self[SortSelectionKey.self] }
-        set { self[SortSelectionKey.self] = newValue }
-    }
-    
-    var displayModeAction: ((DisplayMode) -> Void)? {
-        get { self[DisplayModeSelectionKey.self] }
-        set { self[DisplayModeSelectionKey.self] = newValue }
-    }
-    
-    var toggleFullscreenAction: (() -> Void)? {
-        get { self[FullscreenToggleKey.self] }
-        set { self[FullscreenToggleKey.self] = newValue }
-    }
-    
-    var toggleRepeatAction: (() -> Void)? {
-        get { self[RepeatToggleKey.self] }
-        set { self[RepeatToggleKey.self] = newValue }
-    }
-    
-    var windowPositionAction: ((WindowPosition) -> Void)? {
-        get { self[WindowPositionSelectionKey.self] }
-        set { self[WindowPositionSelectionKey.self] = newValue }
-    }
-    
-    // MARK: - State Accessors
-    
-    var currentSortType: SortType? {
-        get { self[CurrentSortTypeKey.self] }
-        set { self[CurrentSortTypeKey.self] = newValue }
-    }
-    
-    var currentWindowPosition: WindowPosition? {
-        get { self[CurrentWindowPositionKey.self] }
-        set { self[CurrentWindowPositionKey.self] = newValue }
-    }
-    
-    var currentDisplayMode: DisplayMode? {
-        get { self[CurrentDisplayModeKey.self] }
-        set { self[CurrentDisplayModeKey.self] = newValue }
-    }
-}
-
 // MARK: - Menu Commands
 
+/// The app's menu bar.
+///
+/// The app has one viewer window and one `ContentViewModel`, created by the composition
+/// root, so the commands receive it directly instead of looking it up through focused
+/// values: the menus work whichever view (or window) has focus.
+///
+/// Mutually exclusive options are menu toggles bound to one selection (see
+/// `MenuSelection`), which gives native checkmarks and, unlike `Picker` options,
+/// documented support for a keyboard shortcut on each item.
 struct MenuCommands: Commands {
-    @FocusedValue(\.openFolderAction) var openFolderAction
-    @FocusedValue(\.sortSelectionAction) var sortSelectionAction
-    @FocusedValue(\.displayModeAction) var displayModeAction
-    @FocusedValue(\.toggleFullscreenAction) var toggleFullscreenAction
-    @FocusedValue(\.toggleRepeatAction) var toggleRepeatAction
-    @FocusedValue(\.windowPositionAction) var windowPositionAction
-    
-    // MARK: - State FocusedValues
-    @FocusedValue(\.currentSortType) var currentSortType
-    @FocusedValue(\.currentWindowPosition) var currentWindowPosition
-    @FocusedValue(\.currentDisplayMode) var currentDisplayMode
-    
+    let viewModel: ContentViewModel
+
     var body: some Commands {
         // MARK: - File Menu
         CommandGroup(replacing: .newItem) {
             Button("Open Folder...") {
-                openFolderAction?()
+                viewModel.requestOpenFolder()
             }
             .keyboardShortcut("o", modifiers: .command)
-            
-            Menu("Recent Folders") {
-                Text("No Recent Folders")
-                    .foregroundColor(.secondary)
-            }
-            .disabled(true) // Will be enabled in Phase 7
-            
+
             Divider()
         }
-        
+
         // MARK: - View Menu
         CommandGroup(after: .toolbar) {
             Button("Toggle Fullscreen") {
-                toggleFullscreenAction?()
+                viewModel.toggleFullScreen()
             }
             .keyboardShortcut("f", modifiers: .command)
-            
+
             Divider()
-            
-            Button("Toggle Repeat Slideshow") {
-                toggleRepeatAction?()
-            }
-            .keyboardShortcut("r", modifiers: .command)
-            
+
+            Toggle("Repeat Slideshow", isOn: repeatBinding)
+                .keyboardShortcut("r", modifiers: .command)
+
             Divider()
-            
+
             Menu("Display Mode") {
-                displayModeButton(.fit, shortcut: "1")
-                displayModeButton(.fill, shortcut: "2")
+                option(DisplayMode.fit.displayName, .fit, in: displayModeBinding)
+                    .keyboardShortcut("1", modifiers: .command)
+                option(DisplayMode.fill.displayName, .fill, in: displayModeBinding)
+                    .keyboardShortcut("2", modifiers: .command)
             }
-            
+
             Divider()
         }
-        
+
         // MARK: - Window Menu
         CommandGroup(after: .windowArrangement) {
             Section("Position") {
-                Button(currentWindowPosition == .alwaysOnTop ? "✓ Always on Top" : "Always on Top") {
-                    windowPositionAction?(.alwaysOnTop)
-                }
-                .keyboardShortcut("t", modifiers: [.command, .control])
-                
-                Button(currentWindowPosition == .alwaysOnBottom ? "✓ Always on Bottom" : "Always on Bottom") {
-                    windowPositionAction?(.alwaysOnBottom)
-                }
-                .keyboardShortcut("b", modifiers: [.command, .control])
-                
-                Button(currentWindowPosition == .normal ? "✓ Normal Position" : "Normal Position") {
-                    windowPositionAction?(.normal)
-                }
+                option(WindowPosition.alwaysOnTop.displayName, .alwaysOnTop, in: windowPositionBinding)
+                    .keyboardShortcut("t", modifiers: [.command, .control])
+                option(WindowPosition.alwaysOnBottom.displayName, .alwaysOnBottom, in: windowPositionBinding)
+                    .keyboardShortcut("b", modifiers: [.command, .control])
+                option("Normal Position", .normal, in: windowPositionBinding)
             }
         }
-        
+
         // MARK: - Sort Menu
         CommandMenu("Sort") {
             Section("By Name") {
-                Button(currentSortType == .name(ascending: true) ? "✓ Name (A-Z)" : "Name (A-Z)") {
-                    sortSelectionAction?(.name(ascending: true))
-                }
-                .keyboardShortcut("1", modifiers: [.command, .option])
-                
-                Button(currentSortType == .name(ascending: false) ? "✓ Name (Z-A)" : "Name (Z-A)") {
-                    sortSelectionAction?(.name(ascending: false))
-                }
-                .keyboardShortcut("1", modifiers: [.command, .option, .shift])
+                sortOption("Name (A-Z)", .name(ascending: true), key: "1")
+                sortOption("Name (Z-A)", .name(ascending: false), key: "1", shift: true)
             }
-            
+
             Divider()
-            
+
             Section("By Date") {
-                Button(currentSortType == .date(ascending: true) ? "✓ Date (Oldest First)" : "Date (Oldest First)") {
-                    sortSelectionAction?(.date(ascending: true))
-                }
-                .keyboardShortcut("2", modifiers: [.command, .option])
-                
-                Button(currentSortType == .date(ascending: false) ? "✓ Date (Newest First)" : "Date (Newest First)") {
-                    sortSelectionAction?(.date(ascending: false))
-                }
-                .keyboardShortcut("2", modifiers: [.command, .option, .shift])
+                sortOption("Date (Oldest First)", .date(ascending: true), key: "2")
+                sortOption("Date (Newest First)", .date(ascending: false), key: "2", shift: true)
             }
-            
+
             Divider()
-            
+
             Section("By Size") {
-                Button(currentSortType == .size(ascending: true) ? "✓ Size (Smallest First)" : "Size (Smallest First)") {
-                    sortSelectionAction?(.size(ascending: true))
-                }
-                .keyboardShortcut("3", modifiers: [.command, .option])
-                
-                Button(currentSortType == .size(ascending: false) ? "✓ Size (Largest First)" : "Size (Largest First)") {
-                    sortSelectionAction?(.size(ascending: false))
-                }
-                .keyboardShortcut("3", modifiers: [.command, .option, .shift])
+                sortOption("Size (Smallest First)", .size(ascending: true), key: "3")
+                sortOption("Size (Largest First)", .size(ascending: false), key: "3", shift: true)
             }
-            
+
             Divider()
-            
-            Button(currentSortType == .random ? "✓ Random" : "Random") {
-                sortSelectionAction?(.random)
-            }
-            .keyboardShortcut("r", modifiers: [.command, .option])
+
+            sortOption("Random", .random, key: "r")
         }
     }
 }
 
-
-// MARK: - Display Mode Items
+// MARK: - Bindings
 
 private extension MenuCommands {
-    func displayModeButton(_ mode: DisplayMode, shortcut: KeyEquivalent) -> some View {
-        Button(currentDisplayMode == mode ? "✓ \(mode.displayName)" : mode.displayName) {
-            displayModeAction?(mode)
-        }
-        .keyboardShortcut(shortcut, modifiers: .command)
+    var repeatBinding: Binding<Bool> {
+        Binding(
+            get: { viewModel.isRepeatEnabled },
+            set: { viewModel.isRepeatEnabled = $0 }
+        )
+    }
+
+    var displayModeBinding: Binding<DisplayMode> {
+        Binding(
+            get: { viewModel.currentDisplayMode },
+            set: { mode in
+                withAnimation(.fromSettings(.transition)) {
+                    viewModel.updateDisplayMode(mode)
+                }
+            }
+        )
+    }
+
+    var windowPositionBinding: Binding<WindowPosition> {
+        Binding(
+            get: { viewModel.currentWindowPosition },
+            set: { viewModel.updateWindowPosition($0) }
+        )
+    }
+
+    var sortBinding: Binding<SortType> {
+        Binding(
+            get: { viewModel.currentSortType },
+            set: { viewModel.updateSortType($0) }
+        )
+    }
+
+    func option<Value: Equatable>(_ title: String, _ value: Value, in selection: Binding<Value>) -> some View {
+        Toggle(title, isOn: MenuSelection.isSelected(value, in: selection))
+    }
+
+    func sortOption(_ title: String, _ sortType: SortType, key: KeyEquivalent, shift: Bool = false) -> some View {
+        let modifiers: EventModifiers = shift ? [.command, .option, .shift] : [.command, .option]
+        return option(title, sortType, in: sortBinding)
+            .keyboardShortcut(key, modifiers: modifiers)
+    }
+}
+
+// MARK: - Selection
+
+/// Turns one option of a single-choice selection into a checkmark toggle.
+enum MenuSelection {
+    /// On while `value` is selected. Choosing the item selects `value`; choosing it
+    /// again keeps it selected, as a radio-style menu does.
+    @MainActor
+    static func isSelected<Value: Equatable>(_ value: Value, in selection: Binding<Value>) -> Binding<Bool> {
+        Binding(
+            get: { selection.wrappedValue == value },
+            set: { _ in selection.wrappedValue = value }
+        )
     }
 }

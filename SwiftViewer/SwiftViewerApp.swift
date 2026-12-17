@@ -17,14 +17,22 @@ struct SwiftViewerApp: App {
     @State private var container: DependencyContainer
     @State private var session: ViewerSession
     @State private var contentViewModel: ContentViewModel
+    @State private var windowController: WindowController
 
     private var settingsManager: SettingsManager { container.settingsManager }
 
     init() {
         let container = DependencyContainer()
         _container = State(initialValue: container)
-        _session = State(initialValue: ViewerSession(dependencies: container))
-        _contentViewModel = State(initialValue: ContentViewModel(settingsManager: container.settingsManager))
+        let session = ViewerSession(dependencies: container)
+        let windowController = WindowController()
+        _session = State(initialValue: session)
+        _windowController = State(initialValue: windowController)
+        _contentViewModel = State(initialValue: ContentViewModel(
+            settingsManager: container.settingsManager,
+            windowController: windowController,
+            resortGallery: { await session.gallery.refreshWithCurrentSort() }
+        ))
         // Wire the animation-duration provider to the settings once at launch.
         AnimationDurationProvider.configure(with: container.settingsManager)
     }
@@ -33,24 +41,12 @@ struct SwiftViewerApp: App {
         WindowGroup {
             ContentView(session: session, contentViewModel: contentViewModel)
                 .windowFullScreenBehavior(.enabled)
-                .onAppear {
-                    // Establish window reference and initialize window position
-                    DispatchQueue.main.async {
-                        if let window = NSApp.keyWindow ?? NSApp.windows.first {
-                            WindowController.shared.setWindow(window)
-                            let savedPosition = settingsManager.windowPosition
-                            WindowController.shared.setWindowLevel(savedPosition)
-                            Logger.shared.info("[SwiftViewerApp] Window initialized with position: \(savedPosition)")
-                        } else {
-                            Logger.shared.warning("[SwiftViewerApp] No window available on startup")
-                        }
-                    }
-                }
+                .background(WindowAccessor { windowController.attach($0) })
         }
         .windowStyle(.hiddenTitleBar)
         .windowManagerRole(.principal)
         .commands {
-            MenuCommands()
+            MenuCommands(viewModel: contentViewModel)
         }
 
         Settings {

@@ -34,67 +34,74 @@ final class WindowControllerTests: XCTestCase, @unchecked Sendable {
     }
     
     // MARK: - Window Level Tests
-    
-    func test_setWindowLevel_alwaysOnTop_shouldSetFloatingLevel() {
-        // Given: Controller with mock window
-        sut.setWindow(mockWindow)
-        
-        // When: Set always on top
-        sut.setWindowLevel(.alwaysOnTop)
-        
-        // Then: Window level is floating
+
+    func test_setLevel_alwaysOnTop_setsFloatingLevel() {
+        sut.attach(mockWindow)
+
+        sut.setLevel(.alwaysOnTop)
+
         XCTAssertEqual(mockWindow.level, .floating)
     }
-    
-    func test_setWindowLevel_alwaysOnBottom_shouldSetBackgroundLevel() {
-        // Given: Controller with mock window
-        sut.setWindow(mockWindow)
-        
-        // When: Set always on bottom
-        sut.setWindowLevel(.alwaysOnBottom)
-        
-        // Then: Window level is background/desktop
+
+    func test_setLevel_alwaysOnBottom_setsDesktopLevel() {
+        sut.attach(mockWindow)
+
+        sut.setLevel(.alwaysOnBottom)
+
         XCTAssertEqual(mockWindow.level, .init(Int(CGWindowLevelForKey(.desktopWindow))))
     }
-    
-    func test_setWindowLevel_normal_shouldSetNormalLevel() {
-        // Given: Controller with mock window
-        sut.setWindow(mockWindow)
-        
-        // When: Set normal position
-        sut.setWindowLevel(.normal)
-        
-        // Then: Window level is normal
+
+    func test_setLevel_normal_setsNormalLevel() {
+        sut.attach(mockWindow)
+        sut.setLevel(.alwaysOnTop)
+
+        sut.setLevel(.normal)
+
         XCTAssertEqual(mockWindow.level, .normal)
     }
-    
-    func test_setWindowLevel_withNoWindow_shouldNotCrash() {
-        // Given: Controller with no window
-        // When: Try to set window level
-        sut.setWindowLevel(.alwaysOnTop)
-        // Then: Reaching this line means it did not crash (no window to set)
-    }
-    
-    func test_setWindow_shouldStoreWindowReference() {
-        // Given: Controller and window
-        
-        // When: Set window
-        sut.setWindow(mockWindow)
-        
-        // Then: Window is stored (tested via subsequent level setting)
-        sut.setWindowLevel(.alwaysOnTop)
+
+    func test_setLevel_withNoWindow_isAppliedWhenWindowAttaches() {
+        sut.setLevel(.alwaysOnTop)
+
+        sut.attach(mockWindow)
+
         XCTAssertEqual(mockWindow.level, .floating)
     }
-    
-    // MARK: - Shared Instance Tests
-    
-    func test_sharedInstance_shouldReturnSameInstance() {
-        // Given/When: Get shared instances
-        let instance1 = WindowController.shared
-        let instance2 = WindowController.shared
-        
-        // Then: Should be same instance
-        XCTAssertTrue(instance1 === instance2)
+
+    func test_attach_allowsFullScreen() {
+        sut.attach(mockWindow)
+
+        XCTAssertTrue(mockWindow.collectionBehavior.contains(.fullScreenPrimary))
+    }
+
+    // MARK: - Full Screen Tests
+
+    func test_willEnterFullScreen_dropsToNormalLevel() {
+        sut.attach(mockWindow)
+        sut.setLevel(.alwaysOnTop)
+
+        NotificationCenter.default.post(name: NSWindow.willEnterFullScreenNotification, object: mockWindow)
+
+        XCTAssertEqual(mockWindow.level, .normal)
+    }
+
+    func test_didExitFullScreen_restoresChosenLevel() {
+        sut.attach(mockWindow)
+        sut.setLevel(.alwaysOnTop)
+        NotificationCenter.default.post(name: NSWindow.willEnterFullScreenNotification, object: mockWindow)
+
+        NotificationCenter.default.post(name: NSWindow.didExitFullScreenNotification, object: mockWindow)
+
+        XCTAssertEqual(mockWindow.level, .floating)
+    }
+
+    func test_fullScreenNotificationsFromAnotherWindow_areIgnored() {
+        sut.attach(mockWindow)
+        sut.setLevel(.alwaysOnTop)
+
+        NotificationCenter.default.post(name: NSWindow.willEnterFullScreenNotification, object: MockNSWindow())
+
+        XCTAssertEqual(mockWindow.level, .floating)
     }
 }
 

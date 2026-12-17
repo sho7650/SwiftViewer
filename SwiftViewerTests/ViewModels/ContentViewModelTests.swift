@@ -15,42 +15,55 @@ final class ContentViewModelTests: XCTestCase, @unchecked Sendable {
 
     var sut: ContentViewModel!
     var mockSettings: SettingsManager!
+    var windowController: FakeWindowController!
+    var resortCount = 0
 
     override func setUp() {
         super.setUp()
         MainActor.assumeIsolated {
             mockSettings = makeIsolatedSettings()
-            sut = ContentViewModel(settingsManager: mockSettings)
+            windowController = FakeWindowController()
+            resortCount = 0
+            sut = makeSUT()
         }
     }
 
     override func tearDown() {
         MainActor.assumeIsolated {
             sut = nil
+            windowController = nil
             mockSettings = nil
         }
         super.tearDown()
+    }
+
+    private func makeSUT() -> ContentViewModel {
+        ContentViewModel(
+            settingsManager: mockSettings,
+            windowController: windowController,
+            resortGallery: { [unowned self] in self.resortCount += 1 }
+        )
     }
 
     // MARK: - Initialization
 
     func test_init_loadsSortTypeFromSettings() {
         mockSettings.sortType = .date(ascending: false)
-        let vm = ContentViewModel(settingsManager: mockSettings)
+        let vm = makeSUT()
 
         XCTAssertEqual(vm.currentSortType, .date(ascending: false))
     }
 
     func test_init_loadsRepeatFromSettings() {
         mockSettings.repeatEnabled = true
-        let vm = ContentViewModel(settingsManager: mockSettings)
+        let vm = makeSUT()
 
         XCTAssertTrue(vm.isRepeatEnabled)
     }
 
     func test_init_loadsWindowPositionFromSettings() {
         mockSettings.windowPosition = .alwaysOnTop
-        let vm = ContentViewModel(settingsManager: mockSettings)
+        let vm = makeSUT()
 
         XCTAssertEqual(vm.currentWindowPosition, .alwaysOnTop)
     }
@@ -91,48 +104,52 @@ final class ContentViewModelTests: XCTestCase, @unchecked Sendable {
 
     func test_init_loadsDisplayModeFromSettings() {
         mockSettings.displayMode = .fill
-        let vm = ContentViewModel(settingsManager: mockSettings)
+        let vm = makeSUT()
 
         XCTAssertEqual(vm.currentDisplayMode, .fill)
     }
 
     // MARK: - Fullscreen Management
 
-    func test_toggleFullscreen_togglesState() {
-        XCTAssertFalse(sut.isFullscreen)
+    func test_toggleFullScreen_asksTheWindowToToggle() {
+        sut.toggleFullScreen()
 
-        sut.toggleFullscreen()
-        XCTAssertTrue(sut.isFullscreen)
-
-        sut.toggleFullscreen()
-        XCTAssertFalse(sut.isFullscreen)
+        XCTAssertEqual(windowController.fullScreenToggleCount, 1)
     }
 
     // MARK: - Repeat Management
 
-    func test_toggleRepeat_togglesState() {
-        XCTAssertFalse(sut.isRepeatEnabled)
-
-        sut.toggleRepeat()
-        XCTAssertTrue(sut.isRepeatEnabled)
-
-        sut.toggleRepeat()
-        XCTAssertFalse(sut.isRepeatEnabled)
-    }
-
-    func test_toggleRepeat_persistsToSettings() {
-        sut.toggleRepeat()
+    func test_isRepeatEnabled_set_persistsToSettings() {
+        sut.isRepeatEnabled = true
 
         XCTAssertTrue(mockSettings.repeatEnabled)
+        XCTAssertTrue(sut.isRepeatEnabled)
     }
 
-    func test_toggleRepeat_afterSettingsChangedElsewhere_flipsCurrentValue() {
+    func test_isRepeatEnabled_reflectsSettingsWrittenElsewhere() {
         mockSettings.repeatEnabled = true
 
-        sut.toggleRepeat()
+        XCTAssertTrue(sut.isRepeatEnabled)
+    }
 
-        XCTAssertFalse(mockSettings.repeatEnabled)
-        XCTAssertFalse(sut.isRepeatEnabled)
+    // MARK: - Sort Refresh
+
+    func test_updateSortType_resortsTheLoadedGallery() async {
+        await sut.updateSortType(.random).value
+
+        XCTAssertEqual(resortCount, 1)
+    }
+
+    // MARK: - Open Folder Request
+
+    func test_requestOpenFolder_raisesRequestUntilHandled() {
+        XCTAssertFalse(sut.isFolderPickerRequested)
+
+        sut.requestOpenFolder()
+        XCTAssertTrue(sut.isFolderPickerRequested)
+
+        sut.folderPickerRequestHandled()
+        XCTAssertFalse(sut.isFolderPickerRequested)
     }
 
     // MARK: - Window Position Management
@@ -147,5 +164,19 @@ final class ContentViewModelTests: XCTestCase, @unchecked Sendable {
         sut.updateWindowPosition(.alwaysOnBottom)
 
         XCTAssertEqual(mockSettings.windowPosition, .alwaysOnBottom)
+    }
+
+    func test_init_appliesSavedWindowPosition() {
+        mockSettings.windowPosition = .alwaysOnBottom
+
+        _ = makeSUT()
+
+        XCTAssertEqual(windowController.levels.last, .alwaysOnBottom)
+    }
+
+    func test_updateWindowPosition_setsWindowLevel() {
+        sut.updateWindowPosition(.alwaysOnTop)
+
+        XCTAssertEqual(windowController.levels.last, .alwaysOnTop)
     }
 }

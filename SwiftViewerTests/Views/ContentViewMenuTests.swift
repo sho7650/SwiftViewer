@@ -26,7 +26,7 @@ final class ContentViewMenuTests: XCTestCase, @unchecked Sendable {
         MainActor.assumeIsolated {
             UserDefaults().removePersistentDomain(forName: Self.suiteName)
             isolatedSettings = SettingsManager(userDefaults: UserDefaults(suiteName: Self.suiteName)!)
-            contentViewModel = ContentViewModel(settingsManager: isolatedSettings)
+            contentViewModel = ContentViewModel(settingsManager: isolatedSettings, windowController: FakeWindowController())
             contentView = ContentView(
                 session: ViewerSession(dependencies: MockDependencyContainer(settingsManager: isolatedSettings)),
                 contentViewModel: contentViewModel
@@ -87,18 +87,6 @@ final class ContentViewMenuTests: XCTestCase, @unchecked Sendable {
         
         XCTAssertNotEqual(contentViewModel.currentDisplayMode, initialMode)
         XCTAssertEqual(contentViewModel.currentDisplayMode, .fill)
-    }
-    
-    func test_toggleFullscreen_updates_contentViewModel() {
-        XCTAssertFalse(contentViewModel.isFullscreen)
-        
-        contentViewModel.toggleFullscreen()
-        
-        XCTAssertTrue(contentViewModel.isFullscreen)
-        
-        contentViewModel.toggleFullscreen()
-        
-        XCTAssertFalse(contentViewModel.isFullscreen)
     }
     
     // MARK: - File Import Tests

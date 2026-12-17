@@ -17,7 +17,6 @@ struct ContentView: View {
     @State private var selectedFolderURL: URL?
     @State private var isImageViewerActive = false
     @State private var currentLoadingTaskID: UUID?
-    @FocusState private var isContentViewFocused: Bool
 
     private var imageGalleryViewModel: ImageGalleryViewModel { session.gallery }
 
@@ -30,44 +29,10 @@ struct ContentView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .focusable()
-        .focused($isContentViewFocused)
-        .focusedValue(\.openFolderAction) {
+        .onChange(of: contentViewModel.isFolderPickerRequested, initial: true) { _, requested in
+            guard requested else { return }
+            contentViewModel.folderPickerRequestHandled()
             openFolderPicker()
-        }
-        .focusedValue(\.sortSelectionAction) { sortType in
-            handleSortChange(sortType)
-        }
-        .focusedValue(\.displayModeAction) { displayMode in
-            handleDisplayModeChange(displayMode)
-        }
-        .focusedValue(\.toggleFullscreenAction) {
-            toggleFullscreen()
-        }
-        .focusedValue(\.toggleRepeatAction) {
-            toggleRepeat()
-        }
-        .focusedValue(\.windowPositionAction) { position in
-            contentViewModel.updateWindowPosition(position)
-        }
-        // MARK: - State Providers
-        .focusedValue(\.currentSortType, contentViewModel.currentSortType)
-        .focusedValue(\.currentWindowPosition, contentViewModel.currentWindowPosition)
-        .focusedValue(\.currentDisplayMode, contentViewModel.currentDisplayMode)
-        // Ensure focus is properly set
-        .onAppear {
-            // Set focus after a short delay to ensure window is ready
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                if let window = NSApp.keyWindow {
-                    window.makeKeyAndOrderFront(nil)
-                    isContentViewFocused = true
-                    Logger.shared.debug("[ContentView] Focus set on appear")
-                }
-            }
-        }
-        .onTapGesture {
-            // Restore focus when user interacts with the view
-            isContentViewFocused = true
         }
     }
     
@@ -88,15 +53,6 @@ struct ContentView: View {
     // MARK: - Actions
     
     private func openFolderPicker() {
-        // Debug log for ⌘O trigger
-        Logger.shared.debug("[ContentView] ⌘O triggered - keyWindow: \(NSApp.keyWindow != nil), isActive: \(NSApp.isActive)")
-        
-        // Ensure window is key before opening panel
-        if NSApp.keyWindow == nil {
-            Logger.shared.warning("[ContentView] No key window, attempting to make window key")
-            NSApp.windows.first?.makeKeyAndOrderFront(nil)
-        }
-        
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = true
@@ -157,58 +113,6 @@ struct ContentView: View {
         alert.addButton(withTitle: "OK")
         alert.runModal()
     }
-    
-    
-    private func handleSortChange(_ sortType: SortType) {
-        contentViewModel.updateSortType(sortType)
-        Task { @MainActor in
-            await imageGalleryViewModel.refreshWithCurrentSort()
-        }
-    }
-
-    private func handleDisplayModeChange(_ displayMode: DisplayMode) {
-        withAnimation(.fromSettings(.transition)) {
-            contentViewModel.updateDisplayMode(displayMode)
-        }
-        Logger.shared.info("Display mode changed to: \(displayMode.rawValue)")
-    }
-    
-    private func toggleFullscreen() {
-        contentViewModel.toggleFullscreen()
-        
-        // Debug log before fullscreen
-        WindowController.shared.debugState()
-        
-        // Prepare window level for fullscreen if needed
-        if WindowController.shared.prepareForFullscreen() {
-            if let window = NSApp.keyWindow {
-                // Check current fullscreen state (PhotoSlideshow pattern)
-                let isCurrentlyFullscreen = window.styleMask.contains(.fullScreen)
-                Logger.shared.info("[ContentView] Current fullscreen state: \(isCurrentlyFullscreen), toggling...")
-                
-                window.toggleFullScreen(nil)
-                
-                // Restore window level after fullscreen transition
-                if isCurrentlyFullscreen {
-                    // Exiting fullscreen - restore immediately
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                        WindowController.shared.restoreAfterFullscreen()
-                    }
-                } else {
-                    // Entering fullscreen - restore after longer delay
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-                        WindowController.shared.restoreAfterFullscreen()
-                    }
-                }
-            } else {
-                Logger.shared.error("[ContentView] No key window for fullscreen")
-            }
-        }
-    }
-    
-    private func toggleRepeat() {
-        contentViewModel.toggleRepeat()
-    }
 }
 
 #if DEBUG
@@ -216,7 +120,10 @@ struct ContentView: View {
     let dependencies = MockDependencyContainer()
     ContentView(
         session: ViewerSession(dependencies: dependencies),
-        contentViewModel: ContentViewModel(settingsManager: dependencies.settingsManager)
+        contentViewModel: ContentViewModel(
+            settingsManager: dependencies.settingsManager,
+            windowController: WindowController()
+        )
     )
     .frame(width: 800, height: 600)
 }
