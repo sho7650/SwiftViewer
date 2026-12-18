@@ -163,7 +163,7 @@ xcodebuild -project SwiftViewer.xcodeproj -scheme SwiftViewer -sdk macosx -only-
 xcodebuild -project SwiftViewer.xcodeproj -scheme SwiftViewer -testPlan TestCoveragePlan test
 ```
 
-Current suite: **418 unit tests** and **4 UI tests** (the UI tests are still the Xcode template).
+Current suite: **420 unit tests** and **4 UI tests** (the UI tests are still the Xcode template).
 
 ### Test Structure
 - **Unit tests** (`SwiftViewerTests/`) — logic and business rules, mirroring the source tree

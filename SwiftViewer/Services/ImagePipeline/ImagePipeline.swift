@@ -240,7 +240,9 @@ actor ImagePipeline: ImagePipelineProtocol {
         requests[key] = nil
 
         if case .success(let image) = result {
-            cache.setObject(CGImageBox(image.cgImage), forKey: key as NSString)
+            let box = CGImageBox(image.cgImage)
+            // The cost is what makes `totalCostLimit` (the memory setting) evict anything.
+            cache.setObject(box, forKey: key as NSString, cost: box.cost)
         }
         for waiter in request.waiters.values {
             waiter.resume(with: result)

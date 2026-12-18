@@ -13,6 +13,16 @@ enum BackdropDownscaler {
     /// The longest edge, in pixels, of a backdrop image.
     static let maxLongEdge = 256
 
+    /// Below this blur radius (points) the small copy shows pixel blocks once stretched
+    /// across a large screen (256 px over a 5K display is about 10 pt per pixel).
+    static let minimumBlurRadiusForSmallCopy: Double = 12
+
+    /// Whether the backdrop should draw the full displayed image instead of the small copy.
+    /// A light blur is cheap on the GPU, so the full image costs little there.
+    static func usesFullImage(blurRadius: Double) -> Bool {
+        blurRadius < minimumBlurRadiusForSmallCopy
+    }
+
     /// Returns `image` scaled so its longest edge is at most `maxLongEdge`.
     ///
     /// An image already that small is returned as is. Call off the main thread for

@@ -15,7 +15,7 @@ struct SimpleAnimatedImageView: View {
             .aspectRatio(contentMode: contentMode)
             .clipped()
             .task(id: url) {
-                player.play(url: url)
+                await player.play(url: url)
             }
             .onDisappear {
                 player.stop()

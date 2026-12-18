@@ -9,9 +9,9 @@ import SwiftUI
 
 /// Fills the areas the image does not cover with a blurred copy of it.
 ///
-/// Pass the small backdrop copy (`ImageGalleryViewModel.backdropImage`), not the full
-/// image: the blur hides the missing detail, and the GPU blurs far fewer pixels on
-/// every frame of a transition.
+/// For a heavy blur pass the small backdrop copy (`ImageGalleryViewModel.backdropImage`):
+/// the blur hides the missing detail, and the GPU blurs far fewer pixels on every frame
+/// of a transition. For a light blur pass the full image (see `BackdropDownscaler.usesFullImage`).
 struct BlurredImageBackground: View {
     /// The image to blur; `nil` draws nothing.
     let image: NSImage?

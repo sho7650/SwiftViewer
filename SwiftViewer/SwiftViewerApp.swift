@@ -35,6 +35,9 @@ struct SwiftViewerApp: App {
             windowController: windowController,
             resortGallery: { await session.gallery.refreshWithCurrentSort() }
         ))
+        // One viewer window: without this, the tab bar's "+" would open a second window
+        // that shares this session and steals the window controller.
+        NSWindow.allowsAutomaticWindowTabbing = false
         // Wire the animation-duration provider to the settings once at launch.
         AnimationDurationProvider.configure(with: container.settingsManager)
     }

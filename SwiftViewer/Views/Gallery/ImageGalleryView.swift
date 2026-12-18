@@ -108,9 +108,12 @@ struct ImageGalleryView: View {
     /// Blurred copy of the image, or solid black; kept out of the content's layout.
     @ViewBuilder
     private var backdrop: some View {
-        if let backdropImage = viewModel.backdropImage {
+        let source = BackdropDownscaler.usesFullImage(blurRadius: settingsManager.blurRadius)
+            ? viewModel.currentImage
+            : viewModel.backdropImage
+        if let source {
             BlurredImageBackground(
-                image: backdropImage,
+                image: source,
                 blurRadius: settingsManager.blurRadius,
                 backgroundOpacity: settingsManager.blurOpacity
             )

@@ -9,6 +9,13 @@ import CoreGraphics
 
 final class BackdropDownscalerTests: XCTestCase {
 
+    func test_usesFullImage_belowTheBlurThatHidesUpscaling() {
+        XCTAssertTrue(BackdropDownscaler.usesFullImage(blurRadius: 0))
+        XCTAssertTrue(BackdropDownscaler.usesFullImage(blurRadius: BackdropDownscaler.minimumBlurRadiusForSmallCopy - 1))
+        XCTAssertFalse(BackdropDownscaler.usesFullImage(blurRadius: BackdropDownscaler.minimumBlurRadiusForSmallCopy))
+        XCTAssertFalse(BackdropDownscaler.usesFullImage(blurRadius: SettingsDefaults.blurRadius))
+    }
+
     func test_downscale_limitsLongEdgeAndKeepsAspectRatio() throws {
         let image = try XCTUnwrap(makeImage(width: 4000, height: 3000))
 

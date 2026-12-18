@@ -69,24 +69,32 @@ final class AnimatedImagePlayer {
 
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private let animator: Animator
-    @ObservationIgnored private let inspector: (URL) -> AnimatedImageInfo?
+    @ObservationIgnored private let inspector: Inspector
+
+    /// Reads the file header. Runs off the main actor: for a GIF, ImageIO counts frames by
+    /// scanning the whole file.
+    typealias Inspector = @Sendable (URL) -> AnimatedImageInfo?
 
     init(
         animator: @escaping Animator = AnimatedImagePlayer.animateWithImageIO,
-        inspector: @escaping (URL) -> AnimatedImageInfo? = AnimatedImageInfo.read(from:)
+        inspector: @escaping Inspector = { AnimatedImageInfo.read(from: $0) }
     ) {
         self.animator = animator
         self.inspector = inspector
     }
 
-    func play(url: URL) {
+    func play(url: URL) async {
         stop()
-        guard inspector(url)?.isAnimatable == true else {
+        let playGeneration = generation
+        let inspector = self.inspector
+        let info = await Task.detached(priority: .userInitiated) { inspector(url) }.value
+        // A newer `play`, a `stop()` or the view going away superseded this request meanwhile.
+        guard playGeneration == generation, !Task.isCancelled else { return }
+        guard info?.isAnimatable == true else {
             state = .still
             return
         }
 
-        let playGeneration = generation
         state = .playing
         let status = animator(url) { [weak self] _, frame in
             self?.accept(frame, from: playGeneration) ?? false

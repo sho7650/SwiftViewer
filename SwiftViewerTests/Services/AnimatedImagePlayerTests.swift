@@ -27,12 +27,12 @@ final class AnimatedImagePlayerTests: XCTestCase {
 
     // MARK: - Playback with a scripted animator
 
-    func test_play_deliversFramesToCurrentFrame_whenAnimated() {
+    func test_play_deliversFramesToCurrentFrame_whenAnimated() async {
         let animator = ScriptedAnimator()
         let player = makePlayer(animator: animator, info: .init(frameCount: 3, pixelWidth: 10, pixelHeight: 10))
         let url = URL(fileURLWithPath: "/tmp/a.gif")
 
-        player.play(url: url)
+        await player.play(url: url)
         let keepGoing = animator.deliver(frame: Self.solidImage(), to: 0)
 
         XCTAssertEqual(animator.requestedURLs, [url])
@@ -41,11 +41,11 @@ final class AnimatedImagePlayerTests: XCTestCase {
         XCTAssertNotNil(player.currentFrame)
     }
 
-    func test_stop_ignoresFramesDeliveredAfterwards_andAsksImageIOToStop() {
+    func test_stop_ignoresFramesDeliveredAfterwards_andAsksImageIOToStop() async {
         let animator = ScriptedAnimator()
         let player = makePlayer(animator: animator, info: .init(frameCount: 3, pixelWidth: 10, pixelHeight: 10))
 
-        player.play(url: URL(fileURLWithPath: "/tmp/a.gif"))
+        await player.play(url: URL(fileURLWithPath: "/tmp/a.gif"))
         player.stop()
         let keepGoing = animator.deliver(frame: Self.solidImage(), to: 0)
 
@@ -54,13 +54,13 @@ final class AnimatedImagePlayerTests: XCTestCase {
         XCTAssertEqual(player.state, .idle)
     }
 
-    func test_play_newURL_resetsFrame_andStopsThePreviousAnimation() {
+    func test_play_newURL_resetsFrame_andStopsThePreviousAnimation() async {
         let animator = ScriptedAnimator()
         let player = makePlayer(animator: animator, info: .init(frameCount: 3, pixelWidth: 10, pixelHeight: 10))
 
-        player.play(url: URL(fileURLWithPath: "/tmp/a.gif"))
+        await player.play(url: URL(fileURLWithPath: "/tmp/a.gif"))
         _ = animator.deliver(frame: Self.solidImage(), to: 0)
-        player.play(url: URL(fileURLWithPath: "/tmp/b.gif"))
+        await player.play(url: URL(fileURLWithPath: "/tmp/b.gif"))
 
         XCTAssertNil(player.currentFrame, "A new URL must not keep showing the old animation")
         XCTAssertFalse(animator.deliver(frame: Self.solidImage(), to: 0), "The old animation is told to stop")
@@ -69,52 +69,52 @@ final class AnimatedImagePlayerTests: XCTestCase {
         XCTAssertNotNil(player.currentFrame)
     }
 
-    func test_play_singleFrame_doesNotAnimate() {
+    func test_play_singleFrame_doesNotAnimate() async {
         let animator = ScriptedAnimator()
         let player = makePlayer(animator: animator, info: .init(frameCount: 1, pixelWidth: 10, pixelHeight: 10))
 
-        player.play(url: URL(fileURLWithPath: "/tmp/still.gif"))
+        await player.play(url: URL(fileURLWithPath: "/tmp/still.gif"))
 
         XCTAssertTrue(animator.requestedURLs.isEmpty)
         XCTAssertEqual(player.state, .still)
         XCTAssertNil(player.currentFrame)
     }
 
-    func test_play_unreadableFile_doesNotAnimate() {
+    func test_play_unreadableFile_doesNotAnimate() async {
         let animator = ScriptedAnimator()
         let player = makePlayer(animator: animator, info: nil)
 
-        player.play(url: URL(fileURLWithPath: "/tmp/broken.gif"))
+        await player.play(url: URL(fileURLWithPath: "/tmp/broken.gif"))
 
         XCTAssertTrue(animator.requestedURLs.isEmpty)
         XCTAssertEqual(player.state, .still)
     }
 
-    func test_play_framesLargerThanTheAreaBudget_doNotAnimate() {
+    func test_play_framesLargerThanTheAreaBudget_doNotAnimate() async {
         let animator = ScriptedAnimator()
         let player = makePlayer(animator: animator, info: .init(frameCount: 3, pixelWidth: 100_000, pixelHeight: 100_000))
 
-        player.play(url: URL(fileURLWithPath: "/tmp/huge.gif"))
+        await player.play(url: URL(fileURLWithPath: "/tmp/huge.gif"))
 
         XCTAssertTrue(animator.requestedURLs.isEmpty)
         XCTAssertEqual(player.state, .still)
     }
 
-    func test_play_framesLongerThanTheDecodeCeiling_doNotAnimate() {
+    func test_play_framesLongerThanTheDecodeCeiling_doNotAnimate() async {
         let animator = ScriptedAnimator()
         let player = makePlayer(animator: animator, info: .init(frameCount: 3, pixelWidth: 20_000, pixelHeight: 10))
 
-        player.play(url: URL(fileURLWithPath: "/tmp/strip.gif"))
+        await player.play(url: URL(fileURLWithPath: "/tmp/strip.gif"))
 
         XCTAssertTrue(animator.requestedURLs.isEmpty)
         XCTAssertEqual(player.state, .still)
     }
 
-    func test_play_animatorFailure_fallsBackToStill() {
+    func test_play_animatorFailure_fallsBackToStill() async {
         let animator = ScriptedAnimator(status: -22141)
         let player = makePlayer(animator: animator, info: .init(frameCount: 3, pixelWidth: 10, pixelHeight: 10))
 
-        player.play(url: URL(fileURLWithPath: "/tmp/corrupt.gif"))
+        await player.play(url: URL(fileURLWithPath: "/tmp/corrupt.gif"))
 
         XCTAssertEqual(player.state, .failed)
         XCTAssertNil(player.currentFrame)
@@ -141,12 +141,28 @@ final class AnimatedImagePlayerTests: XCTestCase {
         let url = try makeGIF(frameCount: 3)
         let player = AnimatedImagePlayer()
 
-        player.play(url: url)
+        await player.play(url: url)
         try await waitUntil { player.currentFrame != nil }
 
         XCTAssertEqual(player.state, .playing)
         player.stop()
         XCTAssertNil(player.currentFrame)
+    }
+
+    func test_play_readsTheFileHeaderOffTheMainThread() async {
+        let calledOnMain = LockedBox<Bool?>(nil)
+        let player = AnimatedImagePlayer(
+            animator: { _, _ in noErr },
+            inspector: { _ in
+                calledOnMain.set(Thread.isMainThread)
+                return AnimatedImageInfo(frameCount: 1, pixelWidth: 10, pixelHeight: 10)
+            }
+        )
+
+        await player.play(url: URL(fileURLWithPath: "/tmp/big.gif"))
+
+        XCTAssertEqual(calledOnMain.value, false, "Counting GIF frames scans the file; keep it off the main actor")
+        XCTAssertEqual(player.state, .still)
     }
 
     // MARK: - Helpers
@@ -217,4 +233,15 @@ private final class ScriptedAnimator {
     func deliver(frame: CGImage, to requestIndex: Int) -> Bool {
         sinks[requestIndex](0, frame)
     }
+}
+
+/// A value written from a background inspector and read by the test.
+private final class LockedBox<Value: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: Value
+
+    init(_ value: Value) { stored = value }
+
+    var value: Value { lock.withLock { stored } }
+    func set(_ newValue: Value) { lock.withLock { stored = newValue } }
 }
