@@ -23,54 +23,32 @@ final class SlideShowViewModel {
     
     private let slideShowService: SlideShowServiceProtocol
     private let imageNavigator: ImageGalleryNavigationProtocol
-    private var settingsManager: SettingsManagerProtocol
+    private let settingsManager: SettingsManager
     private let logger = Logger.shared
     
-    private var _isRunning: Bool = false
-    
-    // Convert to stored property for @Observable reactivity
-    internal var isRepeatEnabled: Bool = false {
-        didSet {
-            // Persist through the injected settings manager (honours mocks in tests).
-            settingsManager.repeatEnabled = isRepeatEnabled
-        }
+    /// Whether the slideshow is running. The service is not observable, so this flag is
+    /// the single state views observe; only this view model starts or stops the service.
+    private(set) var isRunning: Bool = false
+
+    /// Repeat is owned by `SettingsManager`; reading through keeps every toggle path in sync.
+    var isRepeatEnabled: Bool {
+        settingsManager.repeatEnabled
     }
-    
+
     var defaultInterval: TimeInterval {
         settingsManager.slideShowInterval
     }
     
     init(slideShowService: SlideShowServiceProtocol, 
          imageNavigator: ImageGalleryNavigationProtocol,
-         settingsManager: SettingsManagerProtocol) {
+         settingsManager: SettingsManager) {
         self.slideShowService = slideShowService
         self.imageNavigator = imageNavigator
         self.settingsManager = settingsManager
-        
-        // Initialize repeat enabled from settings
-        self.isRepeatEnabled = settingsManager.repeatEnabled
-        
-        // Listen for repeat mode changes from Settings panel
-        NotificationCenter.default.addObserver(
-            forName: .repeatModeChanged,
-            object: nil,
-            queue: .main
-        ) { [weak self] notification in
-            if let newValue = notification.object as? Bool {
-                MainActor.assumeIsolated {
-                    self?.isRepeatEnabled = newValue
-                }
-            }
-        }
     }
-    
-    
+
     func toggleRepeatMode() {
-        isRepeatEnabled.toggle()
-    }
-    
-    var isRunning: Bool {
-        _isRunning
+        settingsManager.repeatEnabled.toggle()
     }
     
     var currentInterval: TimeInterval? {
@@ -86,36 +64,25 @@ final class SlideShowViewModel {
         // Only update state if service actually started
         switch result {
         case .success:
-            _isRunning = true
+            isRunning = true
         case .failure(let error):
             logger.error("Failed to start slideshow: \(error.localizedDescription)")
-            _isRunning = false
+            isRunning = false
         }
     }
 
-    func restartSlideShowIfRunning() {
-        guard _isRunning else { return }
+    /// Restarts the running slideshow with the interval from settings, so the next
+    /// advance is a full interval away. Called after manual navigation and when the
+    /// interval setting changes; does nothing while stopped.
+    func restartIfRunning() {
+        guard isRunning else { return }
 
-        let currentInterval = slideShowService.currentInterval ?? defaultInterval
         slideShowService.stopTimer()
-        let result = slideShowService.startTimer(interval: currentInterval, action: makeTimerAction())
+        let result = slideShowService.startTimer(interval: defaultInterval, action: makeTimerAction())
 
         if case .failure(let error) = result {
             logger.error("Failed to restart slideshow: \(error.localizedDescription)")
-            _isRunning = false
-        }
-    }
-
-    func updateIntervalIfRunning() {
-        guard _isRunning else { return }
-
-        let newInterval = defaultInterval
-        slideShowService.stopTimer()
-        let result = slideShowService.startTimer(interval: newInterval, action: makeTimerAction())
-
-        if case .failure(let error) = result {
-            logger.error("Failed to update slideshow interval: \(error.localizedDescription)")
-            _isRunning = false
+            isRunning = false
         }
     }
 
@@ -141,7 +108,7 @@ final class SlideShowViewModel {
     
     func stopSlideShow() {
         slideShowService.stopTimer()
-        _isRunning = false
+        isRunning = false
     }
     
     func toggleSlideShow(interval: TimeInterval? = nil) {
@@ -150,11 +117,5 @@ final class SlideShowViewModel {
         } else {
             startSlideShow(interval: interval)
         }
-    }
-    
-    deinit {
-        // Note: Cannot call async methods in deinit
-        // Timer cleanup will be handled by SlideShowService's own deinit
-        NotificationCenter.default.removeObserver(self)
     }
 }

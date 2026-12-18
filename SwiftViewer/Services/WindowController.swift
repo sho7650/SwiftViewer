@@ -6,100 +6,107 @@
 //
 
 import AppKit
-import Foundation
 
+/// The window commands the view models need, without exposing AppKit to them.
 @MainActor
-final class WindowController {
-    static let shared = WindowController()
+protocol WindowControlling: AnyObject {
+    /// Keeps the viewer window above, below or among other windows.
+    func setLevel(_ position: WindowPosition)
+    /// Takes the viewer window into or out of full screen.
+    func toggleFullScreen()
+}
 
-    private var window: NSWindow?
-    private var savedLevel: NSWindow.Level?
+/// Drives the viewer window through AppKit.
+///
+/// The window is handed over by `WindowAccessor` from the viewer's own view hierarchy,
+/// so the Settings window or a panel is never picked up by mistake. Full screen needs
+/// the normal level, so the chosen level is lifted while the window is full screen and
+/// put back when AppKit reports that it has left — however full screen was entered
+/// (menu, green button or ⌃⌘F).
+@MainActor
+final class WindowController: WindowControlling {
+    private weak var window: NSWindow?
+    private var position: WindowPosition = .normal
+    private var fullScreenObservers: [NSObjectProtocol] = []
     private let logger = Logger.shared
 
-    init() {}
-    
-    func setWindow(_ window: NSWindow) {
-        self.window = window
-        logger.debug("[WindowController] Window reference set: \(window)")
-        debugState()
+    isolated deinit {
+        removeFullScreenObservers()
     }
-    
-    func setWindowLevel(_ position: WindowPosition) {
-        guard let window = window else {
-            logger.warning("[WindowController] No window reference, attempting fallback")
-            // Fallback: try to find the main window
-            if let mainWindow = NSApp.windows.first {
-                self.window = mainWindow
-                logger.info("[WindowController] Using fallback window: \(mainWindow)")
-                setLevel(for: mainWindow, position: position)
-            } else {
-                logger.error("[WindowController] No windows available")
-            }
+
+    /// Adopts the viewer window and applies the chosen level to it.
+    func attach(_ window: NSWindow) {
+        guard window !== self.window else { return }
+        self.window = window
+        window.collectionBehavior.insert(.fullScreenPrimary)
+        observeFullScreen(of: window)
+        applyLevel()
+        logger.debug("[WindowController] Attached window, level: \(position)")
+    }
+
+    /// The device-pixel size of the screen the viewer window is on (the main screen
+    /// before the window is attached), or `nil` when there is no screen.
+    var screenPixelSize: CGSize? {
+        guard let screen = window?.screen ?? NSScreen.main else { return nil }
+        let scale = screen.backingScaleFactor
+        return CGSize(width: screen.frame.width * scale, height: screen.frame.height * scale)
+    }
+
+    func setLevel(_ position: WindowPosition) {
+        self.position = position
+        applyLevel()
+    }
+
+    func toggleFullScreen() {
+        guard let window else {
+            logger.warning("[WindowController] No window to toggle full screen")
             return
         }
-        
-        logger.info("[WindowController] Setting window level to: \(position)")
-        setLevel(for: window, position: position)
+        if !window.styleMask.contains(.fullScreen) {
+            window.level = .normal
+        }
+        window.toggleFullScreen(nil)
     }
-    
-    private func setLevel(for window: NSWindow, position: WindowPosition) {
-        let previousLevel = window.level
+
+    // MARK: - Level
+
+    /// The AppKit level for a position.
+    static func level(for position: WindowPosition) -> NSWindow.Level {
         switch position {
         case .normal:
-            window.level = .normal
+            return .normal
         case .alwaysOnTop:
-            window.level = .floating
+            return .floating
         case .alwaysOnBottom:
-            window.level = .init(Int(CGWindowLevelForKey(.desktopWindow)))
-        }
-        logger.debug("[WindowController] Level changed from \(previousLevel.rawValue) to \(window.level.rawValue)")
-    }
-    
-    // MARK: - Fullscreen Support
-    
-    func prepareForFullscreen() -> Bool {
-        guard let window = window else {
-            logger.error("[WindowController] No window reference for fullscreen")
-            return false
-        }
-        
-        // Ensure window supports fullscreen (PhotoSlideshow pattern)
-        if !window.collectionBehavior.contains(.fullScreenPrimary) {
-            window.collectionBehavior.insert(.fullScreenPrimary)
-            logger.debug("[WindowController] Added fullScreenPrimary to collection behavior")
-        }
-        if window.collectionBehavior.contains(.fullScreenNone) {
-            window.collectionBehavior.remove(.fullScreenNone)
-            logger.debug("[WindowController] Removed fullScreenNone from collection behavior")
-        }
-        
-        // Fullscreen requires .normal level
-        if window.level != .normal {
-            savedLevel = window.level
-            window.level = .normal
-            logger.info("[WindowController] Window level temporarily set to normal for fullscreen (was: \(savedLevel?.rawValue ?? -1))")
-        }
-        return true
-    }
-    
-    func restoreAfterFullscreen() {
-        if let saved = savedLevel, let window = window {
-            window.level = saved
-            savedLevel = nil
-            logger.info("[WindowController] Window level restored to: \(saved.rawValue)")
+            return NSWindow.Level(Int(CGWindowLevelForKey(.desktopWindow)))
         }
     }
-    
-    // MARK: - Debug
-    
-    func debugState() {
-        logger.debug("[WindowController] === Window State ===")
-        logger.debug("[WindowController] Window reference: \(window != nil)")
-        logger.debug("[WindowController] Window level: \(window?.level.rawValue ?? -1)")
-        logger.debug("[WindowController] Is key window: \(window?.isKeyWindow ?? false)")
-        logger.debug("[WindowController] Is main window: \(window?.isMainWindow ?? false)")
-        logger.debug("[WindowController] NSApp.keyWindow: \(NSApp.keyWindow != nil)")
-        logger.debug("[WindowController] NSApp.isActive: \(NSApp.isActive)")
-        logger.debug("[WindowController] Windows count: \(NSApp.windows.count)")
+
+    private func applyLevel() {
+        guard let window, !window.styleMask.contains(.fullScreen) else { return }
+        window.level = Self.level(for: position)
+    }
+
+    // MARK: - Full Screen
+
+    private func observeFullScreen(of window: NSWindow) {
+        removeFullScreenObservers()
+        let center = NotificationCenter.default
+        let willEnter = center.addObserver(
+            forName: NSWindow.willEnterFullScreenNotification, object: window, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.window?.level = .normal }
+        }
+        let didExit = center.addObserver(
+            forName: NSWindow.didExitFullScreenNotification, object: window, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.applyLevel() }
+        }
+        fullScreenObservers = [willEnter, didExit]
+    }
+
+    private func removeFullScreenObservers() {
+        fullScreenObservers.forEach(NotificationCenter.default.removeObserver)
+        fullScreenObservers = []
     }
 }

@@ -25,51 +25,14 @@ enum ImagePipelineError: Error, Equatable {
 }
 
 protocol ImagePipelineProtocol: Sendable {
-    /// Returns a downsampled image for `url`, serving from cache when available.
-    /// `maxPixelSize` bounds the longest edge of the returned bitmap.
-    func image(for url: URL, maxPixelSize: CGFloat) async throws -> DecodedImage
+    /// Returns `url` decoded no larger than `target` needs, serving from cache when available.
+    /// Throws `CancellationError` promptly when the calling task is cancelled.
+    func image(for url: URL, target: DecodeTarget) async throws -> DecodedImage
 
-    /// Ensures `urls` are decoded and cached with bounded concurrency.
+    /// Decodes and caches `urls` for `target` at background priority with bounded concurrency.
     /// Honours cancellation of the calling task.
-    func preload(_ urls: [URL], maxPixelSize: CGFloat) async
+    func preload(_ urls: [URL], target: DecodeTarget) async
 
     /// Clears the cache and cancels in-flight decodes (e.g. on folder change).
     func reset() async
-}
-
-/// Test double mirroring the ergonomics of the production pipeline.
-final class MockImagePipeline: ImagePipelineProtocol, @unchecked Sendable {
-    var shouldThrowError = false
-    var errorToThrow: Error = ImagePipelineError.invalidImage
-    /// When set, `image(for:)` returns this bitmap; otherwise a small placeholder is returned.
-    var mockImage: CGImage?
-    private(set) var preloadedURLs: [URL] = []
-    private(set) var didReset = false
-
-    func image(for url: URL, maxPixelSize: CGFloat) async throws -> DecodedImage {
-        if shouldThrowError { throw errorToThrow }
-        return DecodedImage(cgImage: mockImage ?? Self.placeholder)
-    }
-
-    func preload(_ urls: [URL], maxPixelSize: CGFloat) async {
-        preloadedURLs = urls
-    }
-
-    func reset() async {
-        didReset = true
-    }
-
-    /// A minimal valid 2×2 opaque bitmap for tests that only need a non-nil image.
-    static let placeholder: CGImage = {
-        let context = CGContext(
-            data: nil,
-            width: 2,
-            height: 2,
-            bitsPerComponent: 8,
-            bytesPerRow: 0,
-            space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        )!
-        return context.makeImage()!
-    }()
 }

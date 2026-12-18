@@ -8,7 +8,7 @@
 import Foundation
 import os.log
 
-enum LogLevel: Int {
+enum LogLevel: Int, CaseIterable {
     case debug = 0
     case info = 1
     case warning = 2
@@ -22,6 +22,16 @@ enum LogLevel: Int {
         case .error: return "[ERROR]"
         }
     }
+
+    /// Name shown in the Settings window.
+    var displayName: String {
+        switch self {
+        case .debug: return "Debug"
+        case .info: return "Info"
+        case .warning: return "Warning"
+        case .error: return "Error"
+        }
+    }
 }
 
 /// Immutable and thread-safe: stored state is created once, and logging goes through
@@ -31,13 +41,17 @@ final class Logger: @unchecked Sendable {
 
     private let subsystem = Bundle.main.bundleIdentifier ?? "oshiire.SwiftViewer"
     private let osLog: OSLog
+    /// Source of the debug-logging and logging-level preferences. Injectable so tests
+    /// can use their own suite instead of the app's standard defaults.
+    private let userDefaults: UserDefaults
 
-    init() {
+    init(userDefaults: UserDefaults = .standard) {
         self.osLog = OSLog(subsystem: subsystem, category: "SwiftViewer")
+        self.userDefaults = userDefaults
     }
 
     private var isDebugLoggingEnabled: Bool {
-        UserDefaults.standard.bool(forKey: SettingsKeys.debugLoggingEnabled)
+        userDefaults.bool(forKey: SettingsKeys.debugLoggingEnabled)
     }
 
     // MARK: - Path Sanitization
@@ -60,7 +74,7 @@ final class Logger: @unchecked Sendable {
     
     /// Get the current logging level from UserDefaults, defaulting to .info
     private var currentLoggingLevel: LogLevel {
-        if let levelString = UserDefaults.standard.string(forKey: SettingsKeys.loggingLevel),
+        if let levelString = userDefaults.string(forKey: SettingsKeys.loggingLevel),
            let rawValue = Int(levelString),
            let level = LogLevel(rawValue: rawValue) {
             return level
@@ -69,7 +83,7 @@ final class Logger: @unchecked Sendable {
     }
     
     /// Check if a message should be logged based on current logging level
-    private func shouldLog(level: LogLevel) -> Bool {
+    func shouldLog(level: LogLevel) -> Bool {
         // Special case for debug: requires both debugLoggingEnabled AND appropriate level
         if level == .debug {
             return isDebugLoggingEnabled && level.rawValue >= currentLoggingLevel.rawValue
@@ -169,51 +183,3 @@ final class Logger: @unchecked Sendable {
         return "\(level.prefix) [\(fileName):\(line)] \(function): \(message)"
     }
 }
-
-// MARK: - Logger Extensions for Future Structured Logging
-
-extension Logger {
-    
-    /// Structured logging support for future metadata enhancement
-    /// Following Swift-Log best practices from apple/swift-log
-    func info(
-        _ message: String,
-        metadata: [String: String],
-        file: String = #file,
-        function: String = #function,
-        line: Int = #line
-    ) {
-        // For now, format metadata as key=value pairs in the message
-        // Future: Integrate with Swift-Log's Logger.Metadata for structured output
-        let metadataString = metadata.map { "\($0.key)=\($0.value)" }.joined(separator: ", ")
-        let enrichedMessage = metadata.isEmpty ? message : "\(message) [\(metadataString)]"
-        info(enrichedMessage, file: file, function: function, line: line)
-    }
-    
-    func debug(
-        _ message: String,
-        metadata: [String: String],
-        file: String = #file,
-        function: String = #function,
-        line: Int = #line
-    ) {
-        let metadataString = metadata.map { "\($0.key)=\($0.value)" }.joined(separator: ", ")
-        let enrichedMessage = metadata.isEmpty ? message : "\(message) [\(metadataString)]"
-        debug(enrichedMessage, file: file, function: function, line: line)
-    }
-    
-    func error(
-        _ message: String,
-        error: Error?,
-        metadata: [String: String],
-        file: String = #file,
-        function: String = #function,
-        line: Int = #line
-    ) {
-        let metadataString = metadata.map { "\($0.key)=\($0.value)" }.joined(separator: ", ")
-        let baseMessage = metadata.isEmpty ? message : "\(message) [\(metadataString)]"
-        self.error(baseMessage, error: error, file: file, function: function, line: line)
-    }
-    
-}
-

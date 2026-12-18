@@ -8,49 +8,54 @@
 import XCTest
 @testable import SwiftViewer
 
+@MainActor
 final class DependencyContainerTests: XCTestCase {
 
-    // MARK: - Singleton Tests
+    // MARK: - Production Container
 
-    func test_shared_returnsSameInstance() {
-        let instance1 = DependencyContainer.shared
-        let instance2 = DependencyContainer.shared
+    func test_container_usesTheSettingsItIsGiven() {
+        let settings = makeIsolatedSettings()
 
-        XCTAssertTrue(instance1 === instance2)
+        let container = DependencyContainer(settingsManager: settings)
+
+        XCTAssertTrue(container.settingsManager === settings)
     }
 
-    // MARK: - Service Type Tests
-
     func test_fileManagerService_returnsCorrectType() {
-        let service = DependencyContainer.shared.fileManagerService
+        let container = DependencyContainer(settingsManager: makeIsolatedSettings())
 
-        XCTAssertTrue(service is FileManagerService)
+        XCTAssertTrue(container.fileManagerService is FileManagerService)
     }
 
     func test_imagePipeline_returnsCorrectType() {
-        let service = DependencyContainer.shared.imagePipeline
+        let container = DependencyContainer(settingsManager: makeIsolatedSettings())
 
-        XCTAssertTrue(service is ImagePipeline)
+        XCTAssertTrue(container.imagePipeline is ImagePipeline)
     }
 
-    func test_settingsManager_returnsCorrectType() {
-        let service = DependencyContainer.shared.settingsManager
+    func test_makeSlideShowService_returnsANewServiceEachTime() {
+        let container = DependencyContainer(settingsManager: makeIsolatedSettings())
 
-        XCTAssertTrue(service is SettingsManager)
+        let first = container.makeSlideShowService()
+        let second = container.makeSlideShowService()
+
+        XCTAssertTrue(first is SlideShowService)
+        XCTAssertFalse(first as AnyObject === second as AnyObject,
+                       "each slideshow must own its timer")
     }
 
     // MARK: - Mock Container Tests
 
     func test_mockContainer_usesDefaultMocks() {
-        let mock = MockDependencyContainer()
+        let mock = MockDependencyContainer(settingsManager: makeIsolatedSettings())
 
         XCTAssertTrue(mock.fileManagerService is MockFileManagerService)
         XCTAssertTrue(mock.imagePipeline is MockImagePipeline)
-        XCTAssertTrue(mock.settingsManager is MockSettingsManager)
+        XCTAssertTrue(mock.makeSlideShowService() is MockSlideShowService)
     }
 
     func test_mockContainer_acceptsCustomServices() {
-        let customSettings = MockSettingsManager()
+        let customSettings = makeIsolatedSettings()
         customSettings.slideShowInterval = 42.0
 
         let mock = MockDependencyContainer(settingsManager: customSettings)

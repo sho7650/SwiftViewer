@@ -40,7 +40,7 @@ A modern, high-performance photo viewer for macOS built with Swift 6 and SwiftUI
 
 ### ⚙️ Settings & Customization
 - **Persistent preferences**: stored in `UserDefaults` and applied live
-- **Display modes**: Fit to Window, Fill Window, Actual Size
+- **Display modes**: Fit to Window, Fill Window (remembered between launches)
 - **Slideshow interval**, **transition type and duration**, **auto-hide delay**
 - **Backdrop blur**: radius and opacity
 - **Cache tuning**: memory limit (1–50 % of system RAM, default 15 %), count limit (default 100), preload window (default 10)
@@ -85,7 +85,7 @@ Download the latest release from the [Releases](https://github.com/sho7650/Swift
 ### Slideshow Controls
 - **Start/Stop**: Space, or the Play/Pause button in the control bar
 - **Settings**: Preferences (⌘,)
-- **Repeat mode**: View ▸ Toggle Repeat Slideshow (⌘R), or the repeat button in the control bar
+- **Repeat mode**: View ▸ Repeat Slideshow (⌘R), or the repeat button in the control bar
 
 ### Keyboard Shortcuts
 
@@ -98,7 +98,7 @@ Download the latest release from the [Releases](https://github.com/sho7650/Swift
 | ⌘, | Open preferences |
 | ⌘F | Toggle fullscreen |
 | ⌘R | Toggle repeat mode |
-| ⌘1 / ⌘2 / ⌘3 | Fit to Window / Fill Window / Actual Size |
+| ⌘1 / ⌘2 | Fit to Window / Fill Window |
 | ⌥⌘1 / ⇧⌥⌘1 | Sort by name, A–Z / Z–A |
 | ⌥⌘2 / ⇧⌥⌘2 | Sort by date, oldest / newest first |
 | ⌥⌘3 / ⇧⌥⌘3 | Sort by size, smallest / largest first |
@@ -111,7 +111,6 @@ Download the latest release from the [Releases](https://github.com/sho7650/Swift
 ### Display Modes
 - **Fit to Window**: scale to fit while maintaining aspect ratio
 - **Fill Window**: scale to fill the entire window
-- **Actual Size**: display at original resolution
 
 ## 🏗️ Architecture
 
@@ -123,23 +122,26 @@ SwiftViewer follows an MVVM architecture with protocol-based dependency injectio
   - `ImageGalleryViewModel` — folder contents, current index, navigation
   - `SlideShowViewModel` — slideshow state and timing
   - `AutoHideControlsManager` — control-bar visibility and the hide timer
-  - `ContentViewModel` — folder selection and top-level app state
+  - `ContentViewModel` — menu commands, sort, display mode and window position
+  - `ViewerSession` — owns the gallery, slideshow and auto-hide view models for the window, and routes navigation
 
 - **Services**
   - `FileManagerService` — directory scanning and image filtering
-  - `ImagePipeline` — `actor` wrapping ImageIO downsampling, an `NSCache`, and background preloading (`ImageDownsampler`, `ImagePipelineProtocol`)
-  - `SettingsManager` — `UserDefaults`-backed preferences
-  - `SlideShowService` — timer management
-  - `TransitionManager` / `ScaleFadeTransition` — pluggable image transitions
-  - `WindowController` — fullscreen and window layering
-  - `DependencyContainer` — composition root, with a mock container for tests and previews
+  - `ImagePipeline` — `actor` wrapping ImageIO downsampling, an `NSCache`, and cancellable, prioritised decoding and preloading (`ImageDownsampler`, `DecodeTarget`, `ImagePipelineProtocol`)
+  - `AnimatedImagePlayer` — streams GIF frames with ImageIO, one frame at a time
+  - `SettingsManager` — `@Observable`, `UserDefaults`-backed preferences (the single source of truth for settings)
+  - `SlideShowService` — Task-based slideshow ticker
+  - `TransitionManager` / `ImageTransitionProtocol` — image transitions; the protocol is the future plugin interface
+  - `WindowController` — window level and fullscreen, behind the `WindowControlling` protocol
+  - `DependencyContainer` — services, created once in `SwiftViewerApp` (the composition root)
 
 - **Views**
-  - `ImageGalleryView` — main image display and key handling
-  - `GlassmorphismControlsView` — Liquid Glass player bar and progress scrubber
-  - `BlurredImageBackground` — blurred backdrop
+  - `Views/Gallery/` — `ImageGalleryView` (image display and key handling) and its state, content and debug overlays
+  - `Views/Player/` — `PlayerControlsView` (Liquid Glass player bar) and `PlayerProgressBar` (scrubber)
+  - `Views/Settings/` — `SettingsView` (standard Settings window) and one file per section
+  - `BlurredImageBackground` — blurred backdrop, drawn from a small copy of the image
   - `SimpleAnimatedImageView` — animated GIF playback
-  - `FolderSelectionView`, `SettingsView`
+  - `FolderSelectionView`
 
 ### Key Design Patterns
 - **Protocol-oriented programming** for testability
@@ -161,12 +163,11 @@ xcodebuild -project SwiftViewer.xcodeproj -scheme SwiftViewer -sdk macosx -only-
 xcodebuild -project SwiftViewer.xcodeproj -scheme SwiftViewer -testPlan TestCoveragePlan test
 ```
 
-Current suite: **427 unit tests** and **4 UI tests**.
+Current suite: **420 unit tests** and **4 UI tests** (the UI tests are still the Xcode template).
 
 ### Test Structure
 - **Unit tests** (`SwiftViewerTests/`) — logic and business rules, mirroring the source tree
 - **UI tests** (`SwiftViewerUITests/`) — launch and interaction
-- **Performance tests** — rendering and load behaviour with large collections
 
 ## 🔧 Development
 

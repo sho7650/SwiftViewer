@@ -9,32 +9,38 @@ import XCTest
 import Observation
 @testable import SwiftViewer
 
+// XCTest runs setUp, each test and tearDown on the main thread, so the fixtures are
+// main-thread confined; `@unchecked Sendable` lets setUp hand them to `MainActor.assumeIsolated`.
 @MainActor
-final class SlideShowViewModelTests: XCTestCase {
+final class SlideShowViewModelTests: XCTestCase, @unchecked Sendable {
     
     var sut: SlideShowViewModel!
     var mockSlideShowService: MockSlideShowService!
     var mockImageGalleryViewModel: MockImageGalleryViewModel!
-    var mockSettingsManager: MockSettingsManager!
+    var mockSettingsManager: SettingsManager!
     
     override func setUp() {
         super.setUp()
-        mockSlideShowService = MockSlideShowService()
-        mockImageGalleryViewModel = MockImageGalleryViewModel()
-        mockSettingsManager = MockSettingsManager()
-        sut = SlideShowViewModel(
-            slideShowService: mockSlideShowService,
-            imageNavigator: mockImageGalleryViewModel,
-            settingsManager: mockSettingsManager
-        )
+        MainActor.assumeIsolated {
+            mockSlideShowService = MockSlideShowService()
+            mockImageGalleryViewModel = MockImageGalleryViewModel()
+            mockSettingsManager = makeIsolatedSettings()
+            sut = SlideShowViewModel(
+                slideShowService: mockSlideShowService,
+                imageNavigator: mockImageGalleryViewModel,
+                settingsManager: mockSettingsManager
+            )
+        }
     }
     
     override func tearDown() {
-        sut.stopSlideShow()
-        sut = nil
-        mockSlideShowService = nil
-        mockImageGalleryViewModel = nil
-        mockSettingsManager = nil
+        MainActor.assumeIsolated {
+            sut.stopSlideShow()
+            sut = nil
+            mockSlideShowService = nil
+            mockImageGalleryViewModel = nil
+            mockSettingsManager = nil
+        }
         super.tearDown()
     }
     
@@ -53,9 +59,8 @@ final class SlideShowViewModelTests: XCTestCase {
         mockSettingsManager.repeatEnabled = false
         XCTAssertFalse(sut.isRepeatEnabled)
         
-        // When: Settings change via notification
+        // When: Settings change elsewhere (Settings window, menu)
         mockSettingsManager.repeatEnabled = true
-        NotificationCenter.default.post(name: .repeatModeChanged, object: true)
         
         // Then: ViewModel reflects change immediately
         XCTAssertTrue(sut.isRepeatEnabled)
@@ -74,18 +79,18 @@ final class SlideShowViewModelTests: XCTestCase {
         XCTAssertTrue(sut.isRepeatEnabled)
     }
     
-    func test_isRepeatEnabled_whenNotificationReceived_shouldReflectCorrectValue() {
+    func test_isRepeatEnabled_whenSettingsChangeRepeatedly_shouldReflectLatestValue() {
         // Given: Initial state
         mockSettingsManager.repeatEnabled = false
         
-        // When: Multiple notifications with different values
-        NotificationCenter.default.post(name: .repeatModeChanged, object: true)
+        // When/Then: Each settings write is visible immediately
+        mockSettingsManager.repeatEnabled = true
         XCTAssertTrue(sut.isRepeatEnabled)
         
-        NotificationCenter.default.post(name: .repeatModeChanged, object: false)
+        mockSettingsManager.repeatEnabled = false
         XCTAssertFalse(sut.isRepeatEnabled)
         
-        NotificationCenter.default.post(name: .repeatModeChanged, object: true)
+        mockSettingsManager.repeatEnabled = true
         XCTAssertTrue(sut.isRepeatEnabled)
     }
     
@@ -109,40 +114,31 @@ final class SlideShowViewModelTests: XCTestCase {
         XCTAssertEqual(sut.currentInterval, customInterval)
     }
     
-    func test_startSlideShow_callsNextImageOnTimer() {
-        let expectation = XCTestExpectation(description: "Navigation method called")
-        
-        sut.startSlideShow(interval: 0.1)
-        
+    func test_startSlideShow_callsNextImageOnTimer() async {
+        let navigated = expectation(description: "navigateToNext called by the timer action")
+        mockImageGalleryViewModel.onNavigateToNext = { navigated.fulfill() }
+        sut.startSlideShow(interval: 1.0)
+
         mockSlideShowService.simulateTimerFire()
-        
-        // Wait a brief moment for async Task to complete
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) {
-            XCTAssertEqual(self.mockImageGalleryViewModel.navigateToNextCallCount, 1)
-            expectation.fulfill()
-        }
-        
-        wait(for: [expectation], timeout: 0.1)
+
+        await fulfillment(of: [navigated], timeout: 1.0)
+        XCTAssertEqual(mockImageGalleryViewModel.navigateToNextCallCount, 1)
     }
-    
-    func test_startSlideShow_handlesMultipleTimerFires() {
-        let expectation = XCTestExpectation(description: "Multiple navigation calls")
-        
-        sut.startSlideShow(interval: 0.1)
-        
+
+    func test_startSlideShow_handlesMultipleTimerFires() async {
+        let navigated = expectation(description: "navigateToNext called once per timer fire")
+        navigated.expectedFulfillmentCount = 3
+        mockImageGalleryViewModel.onNavigateToNext = { navigated.fulfill() }
+        sut.startSlideShow(interval: 1.0)
+
         mockSlideShowService.simulateTimerFire()
         mockSlideShowService.simulateTimerFire()
         mockSlideShowService.simulateTimerFire()
-        
-        // Wait a brief moment for async Tasks to complete
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) {
-            XCTAssertEqual(self.mockImageGalleryViewModel.navigateToNextCallCount, 3)
-            expectation.fulfill()
-        }
-        
-        wait(for: [expectation], timeout: 0.1)
+
+        await fulfillment(of: [navigated], timeout: 1.0)
+        XCTAssertEqual(mockImageGalleryViewModel.navigateToNextCallCount, 3)
     }
-    
+
     func test_startSlideShow_whenServiceFailsToStart_doesNotUpdateState() {
         mockSlideShowService.setShouldFailStart(true)
         
@@ -172,7 +168,7 @@ final class SlideShowViewModelTests: XCTestCase {
     }
     
     func test_stopSlideShow_preventsTimerCallbacks() {
-        sut.startSlideShow(interval: 0.1)
+        sut.startSlideShow(interval: 1.0)
         sut.stopSlideShow()
         
         mockSlideShowService.simulateTimerFire()
@@ -240,6 +236,13 @@ final class SlideShowViewModelTests: XCTestCase {
         sut.startSlideShow(interval: -1)
         XCTAssertFalse(sut.isRunning)
     }
+
+    func test_startSlideShow_doesNotStart_whenIntervalIsBelowOneSecond() {
+        sut.startSlideShow(interval: 0.5)
+
+        XCTAssertFalse(sut.isRunning)
+        XCTAssertFalse(mockSlideShowService.isRunning)
+    }
     
     // MARK: - Settings Integration Tests
     
@@ -278,63 +281,60 @@ final class SlideShowViewModelTests: XCTestCase {
     
     // MARK: - New Features Tests (Phase 3)
     
-    func test_restartSlideShowIfRunning_restartsWhenRunning() {
-        // Start slideshow first
-        sut.startSlideShow(interval: 2.0)
+    func test_restartIfRunning_restartsWhenRunning() {
+        mockSettingsManager.slideShowInterval = 2.0
+        sut.startSlideShow()
+        XCTAssertEqual(mockSlideShowService.startCount, 1)
+
+        sut.restartIfRunning()
+
         XCTAssertTrue(sut.isRunning)
         XCTAssertEqual(sut.currentInterval, 2.0)
-        
-        // Restart should maintain the running state
-        sut.restartSlideShowIfRunning()
-        
-        XCTAssertTrue(sut.isRunning)
-        XCTAssertEqual(sut.currentInterval, 2.0)
-        // Service should have been stopped and restarted
+        XCTAssertEqual(mockSlideShowService.startCount, 2, "the timer should have been started again")
         XCTAssertTrue(mockSlideShowService.isRunning)
     }
-    
-    func test_restartSlideShowIfRunning_doesNothingWhenStopped() {
-        // Ensure slideshow is not running
+
+    func test_restartIfRunning_doesNothingWhenStopped() {
         XCTAssertFalse(sut.isRunning)
-        
-        sut.restartSlideShowIfRunning()
-        
-        // Should remain stopped
+
+        sut.restartIfRunning()
+
         XCTAssertFalse(sut.isRunning)
         XCTAssertFalse(mockSlideShowService.isRunning)
+        XCTAssertEqual(mockSlideShowService.startCount, 0)
     }
-    
-    func test_updateIntervalIfRunning_updatesWhenRunning() {
-        // Start slideshow with initial interval
-        sut.startSlideShow(interval: 3.0)
+
+    func test_restartIfRunning_picksUpTheIntervalFromSettings() {
+        mockSettingsManager.slideShowInterval = 3.0
+        sut.startSlideShow()
         XCTAssertEqual(sut.currentInterval, 3.0)
-        
-        // Change settings interval
+
         mockSettingsManager.slideShowInterval = 5.0
-        
-        // Update interval if running
-        sut.updateIntervalIfRunning()
-        
-        // Should use new interval from settings
+        sut.restartIfRunning()
+
         XCTAssertTrue(sut.isRunning)
         XCTAssertEqual(sut.currentInterval, 5.0)
         XCTAssertEqual(mockSlideShowService.currentInterval, 5.0)
     }
-    
-    func test_updateIntervalIfRunning_doesNothingWhenStopped() {
-        // Ensure slideshow is not running
-        XCTAssertFalse(sut.isRunning)
-        
-        // Change settings interval
+
+    func test_restartIfRunning_whenStopped_ignoresIntervalChange() {
         mockSettingsManager.slideShowInterval = 8.0
-        
-        sut.updateIntervalIfRunning()
-        
-        // Should remain stopped and not use new interval
+
+        sut.restartIfRunning()
+
         XCTAssertFalse(sut.isRunning)
         XCTAssertNil(sut.currentInterval)
     }
-    
+
+    func test_restartIfRunning_stopsWhenTheTimerCannotRestart() {
+        sut.startSlideShow()
+        mockSlideShowService.setShouldFailStart(true)
+
+        sut.restartIfRunning()
+
+        XCTAssertFalse(sut.isRunning)
+    }
+
     func test_isRunning_propertyReflectsInternalState() {
         // Test that isRunning property reflects internal _isRunning state
         XCTAssertFalse(sut.isRunning)
@@ -353,57 +353,6 @@ final class SlideShowViewModelTests: XCTestCase {
         XCTAssertFalse(sut.isRunning)
     }
     
-    func test_slideShowViewModel_handlesSettingsChanges() {
-        // Start with initial interval
-        mockSettingsManager.slideShowInterval = 2.0
-        sut.startSlideShow()
-        XCTAssertEqual(sut.currentInterval, 2.0)
-        
-        // Simulate settings change
-        mockSettingsManager.slideShowInterval = 4.0
-        sut.updateIntervalIfRunning()
-        
-        XCTAssertEqual(sut.currentInterval, 4.0)
-        XCTAssertTrue(sut.isRunning)
-    }
-    
-    func test_slideShowViewModel_notificationCenterIntegration() {
-        // This test verifies the structure for notification handling
-        // In real implementation, this would be handled by the view
-        
-        sut.startSlideShow(interval: 1.0)
-        XCTAssertEqual(sut.currentInterval, 1.0)
-        
-        // Simulate interval change via settings
-        mockSettingsManager.slideShowInterval = 3.0
-        sut.updateIntervalIfRunning()
-        
-        XCTAssertEqual(sut.currentInterval, 3.0)
-    }
-    
-    func test_slideShowViewModel_keyboardNavigationIntegration() {
-        // Test that slideshow restarts properly after keyboard navigation
-        sut.startSlideShow(interval: 2.0)
-        XCTAssertTrue(sut.isRunning)
-        
-        // Simulate keyboard navigation (which should restart slideshow)
-        sut.restartSlideShowIfRunning()
-        
-        XCTAssertTrue(sut.isRunning)
-        XCTAssertEqual(sut.currentInterval, 2.0)
-    }
-    
-    func test_slideShowViewModel_progressBarNavigationIntegration() {
-        // Test that slideshow restarts properly after progress bar tap
-        sut.startSlideShow(interval: 1.5)
-        XCTAssertTrue(sut.isRunning)
-        
-        // Simulate progress bar tap navigation
-        sut.restartSlideShowIfRunning()
-        
-        XCTAssertTrue(sut.isRunning)
-        XCTAssertEqual(sut.currentInterval, 1.5)
-    }
 }
 
 // MARK: - Mock ImageGalleryViewModel
@@ -413,12 +362,15 @@ final class SlideShowViewModelTests: XCTestCase {
 final class MockImageGalleryViewModel: ImageGalleryNavigationProtocol {
     var navigateToNextCallCount = 0
     var navigateToPreviousCallCount = 0
+    /// Called after each `navigateToNext()`, so tests can await the async timer action.
+    var onNavigateToNext: (() -> Void)?
     
     var currentIndex: Int = 0
     var imageFiles: [ImageFile] = []
     
     func navigateToNext() async {
         navigateToNextCallCount += 1
+        onNavigateToNext?()
     }
     
     func navigateToPrevious() async {

@@ -11,8 +11,8 @@ import SwiftUI
 /// 
 /// This manager uses a registry pattern to map transition types to their concrete
 /// implementations, enabling easy addition of new transitions without modifying
-/// existing code.
-class TransitionManager: ObservableObject {
+/// existing code. It holds no mutable state, so one shared value serves every view.
+struct TransitionManager {
     
     /// Registry mapping transition types to their implementations
     private let transitionRegistry: [TransitionType: any ImageTransitionProtocol]

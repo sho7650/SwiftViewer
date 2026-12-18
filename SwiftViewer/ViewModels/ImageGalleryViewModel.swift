@@ -17,6 +17,8 @@ final class ImageGalleryViewModel {
     // MARK: - Observable Properties
     
     var currentImage: NSImage?
+    /// A small copy of `currentImage` for the blurred backdrop; `nil` whenever `currentImage` is.
+    var backdropImage: NSImage?
     var currentImageFile: ImageFile?
     var imageFiles: [ImageFile] = []
     var currentIndex: Int = 0
@@ -27,31 +29,45 @@ final class ImageGalleryViewModel {
 
     private let fileManagerService: FileManagerServiceProtocol
     private let imagePipeline: ImagePipelineProtocol
-    private let settingsManager: SettingsManagerProtocol
+    private let settingsManager: SettingsManager
+    /// The device-pixel size of the screen the viewer is on, supplied by the composition root.
+    private let displayPixelSize: @MainActor () -> CGSize
     private let logger = Logger.shared
 
     // Tracks the in-flight display load so rapid navigation can cancel stale work.
     private var displayLoadTask: Task<Void, Never>?
     private var preloadTask: Task<Void, Never>?
+    /// Bumped by every `loadFolder(_:)`; a load that finds it changed has been superseded.
+    private var folderLoadGeneration = 0
 
     // MARK: - Initialization
 
-    init(dependencies: DependencyContainerProtocol) {
+    init(
+        dependencies: DependencyContainerProtocol,
+        displayPixelSize: @escaping @MainActor () -> CGSize = { DecodeTarget.fallbackPixelSize }
+    ) {
         self.fileManagerService = dependencies.fileManagerService
         self.imagePipeline = dependencies.imagePipeline
         self.settingsManager = dependencies.settingsManager
+        self.displayPixelSize = displayPixelSize
     }
 
-    /// The longest edge, in pixels, worth decoding for the current display.
-    private var displayMaxPixelSize: CGFloat {
-        guard let screen = NSScreen.main else { return 2048 }
-        let longEdge = max(screen.frame.width, screen.frame.height)
-        return longEdge * screen.backingScaleFactor
+    /// What images are decoded for: the current screen and display mode.
+    private var decodeTarget: DecodeTarget {
+        DecodeTarget(pixelSize: displayPixelSize(), displayMode: settingsManager.displayMode)
     }
     
     // MARK: - Public Methods
-    
-    func loadFolder(_ url: URL) async {
+
+    /// Loads `url`'s images and shows the first.
+    ///
+    /// If another `loadFolder(_:)` starts before this one finishes, this one stops without
+    /// touching any state and returns `false`; the newer load owns the gallery from then on.
+    @discardableResult
+    func loadFolder(_ url: URL) async -> Bool {
+        folderLoadGeneration += 1
+        let generation = folderLoadGeneration
+
         logger.info("Loading folder: \(Logger.sanitizePath(url))")
         clearError()
         isLoading = true
@@ -60,25 +76,37 @@ final class ImageGalleryViewModel {
         do {
             let sortType = settingsManager.sortType
             let loadedFiles = try await fileManagerService.getImageFiles(from: url, sortBy: sortType)
+            guard generation == folderLoadGeneration else { return false }
 
             imageFiles = loadedFiles
             currentIndex = 0
 
             if !imageFiles.isEmpty {
                 await loadImageAtCurrentIndex()
+                guard generation == folderLoadGeneration else { return false }
                 schedulePreload()
             } else {
                 currentImage = nil
+                backdropImage = nil
                 currentImageFile = nil
                 logger.warning("No image files found in folder: \(Logger.sanitizePath(url))")
             }
 
         } catch {
+            guard generation == folderLoadGeneration else { return false }
             logger.error("Failed to load folder: \(Logger.sanitizePath(url))", error: error)
             handleError(error)
         }
 
         isLoading = false
+        return true
+    }
+
+    /// Decodes the current image again, e.g. after the display mode changed the size it needs.
+    func reloadCurrentImage() async {
+        guard hasImages else { return }
+        await loadImageAtCurrentIndex()
+        schedulePreload()
     }
     
     func navigateToNext() async {
@@ -170,7 +198,9 @@ final class ImageGalleryViewModel {
     private func performLoad(of imageFile: ImageFile, requestedIndex: Int) async {
         do {
             logger.debug("Loading image: \(imageFile.fileName)")
-            let decoded = try await imagePipeline.image(for: imageFile.url, maxPixelSize: displayMaxPixelSize)
+            let decoded = try await imagePipeline.image(for: imageFile.url, target: decodeTarget)
+
+            let backdrop = await Self.makeBackdrop(from: decoded)
 
             // Ignore results for a navigation that has since moved on or been cancelled.
             guard !Task.isCancelled, currentIndex == requestedIndex else { return }
@@ -179,15 +209,27 @@ final class ImageGalleryViewModel {
             withAnimation(.fromSettings(.transition)) {
                 self.currentImageFile = imageFile
                 self.currentImage = image
+                self.backdropImage = backdrop.map { NSImage(cgImage: $0.cgImage, size: .zero) }
             }
         } catch is CancellationError {
+            // Superseded by a newer navigation or a folder change: not an error.
             return
         } catch {
-            guard currentIndex == requestedIndex else { return }
+            guard !Task.isCancelled, currentIndex == requestedIndex else { return }
             logger.error("Failed to load image: \(imageFile.fileName)", error: error)
             handleError(error)
+            // Keep the file in step with the index so the overlay names the image that failed.
+            self.currentImageFile = imageFile
             self.currentImage = nil
+            self.backdropImage = nil
         }
+    }
+
+    /// Downscales off the main thread, once per displayed image.
+    private nonisolated static func makeBackdrop(from decoded: DecodedImage) async -> DecodedImage? {
+        await Task.detached(priority: .userInitiated) {
+            BackdropDownscaler.downscale(decoded.cgImage).map(DecodedImage.init(cgImage:))
+        }.value
     }
 
     /// Preloads a forward-biased window of neighbours around the current index.
@@ -205,10 +247,11 @@ final class ImageGalleryViewModel {
             urls.append(imageFiles[currentIndex - offset].url)
         }
 
-        let maxPixelSize = displayMaxPixelSize
+        let target = decodeTarget
+        let pipeline = imagePipeline
         preloadTask?.cancel()
-        preloadTask = Task { [weak self] in
-            await self?.imagePipeline.preload(urls, maxPixelSize: maxPixelSize)
+        preloadTask = Task {
+            await pipeline.preload(urls, target: target)
         }
     }
 
@@ -242,13 +285,5 @@ final class ImageGalleryViewModel {
     var currentImageIndex: String {
         guard hasImages else { return "0 / 0" }
         return "\(currentIndex + 1) / \(imageFiles.count)"
-    }
-    
-    var canNavigateNext: Bool {
-        hasImages && currentIndex < imageFiles.count - 1
-    }
-    
-    var canNavigatePrevious: Bool {
-        hasImages && currentIndex > 0
     }
 }

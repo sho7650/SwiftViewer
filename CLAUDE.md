@@ -4,7 +4,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-SwiftViewer is a macOS photo viewer application built with Swift 6 and SwiftUI, targeting macOS 15.0+. The app provides comprehensive image viewing capabilities with slideshow functionality, folder browsing, and performance-optimized image caching.
+SwiftViewer is a macOS photo viewer application built with Swift 6 and SwiftUI, targeting macOS 26.0 (Tahoe)+. The app provides comprehensive image viewing capabilities with slideshow functionality, folder browsing, and performance-optimized image caching.
+
+## Records
+
+- 記録：経緯・判断・残った課題は Obsidian Vault の 03_Projects/SwiftViewer/ に残す。Vault の読み書きはスキル obsidian-brain に従う。
+- Requirements and their implementation status: `SPECIFICATIONS.md`. Current refactoring plan: `tasks/todo.md`.
 
 ## Build and Development Commands
 
@@ -31,7 +36,9 @@ xcodebuild -project SwiftViewer.xcodeproj -scheme SwiftViewer -sdk macosx test
 xcodebuild -project SwiftViewer.xcodeproj -scheme SwiftViewer -sdk macosx -only-testing:SwiftViewerTests test
 ```
 
-### SwiftLint (when configured)
+### SwiftLint
+
+Rules live in `.swiftlint.yml`. The tool is not installed by default (`brew install swiftlint`) and is not run in CI yet.
 
 ```bash
 # Run SwiftLint
@@ -57,13 +64,15 @@ swiftlint --fix
 - Dependencies injected through initializers
 - Mock implementations for testing
 
-### Key Components (To Be Implemented)
+### Key Components
 
-- **ImageLoader**: Asynchronous image loading with NSImage/CGImage support
-- **ImageCache**: LRU cache with configurable memory limits
-- **FileManager Extension**: Directory browsing and file filtering
-- **SettingsManager**: UserDefaults wrapper for app preferences
-- **SlideShowController**: Timer-based image rotation logic
+- **ImagePipeline** (`Services/ImagePipeline/`): actor wrapping ImageIO downsampling (`ImageDownsampler`), an `NSCache` bounded by a share of system RAM, and background preloading
+- **FileManagerService**: directory scanning and image filtering
+- **SettingsManager**: UserDefaults-backed preferences
+- **SlideShowService**: slideshow timer
+- **TransitionManager / ImageTransitionProtocol**: image transitions; the protocol is kept as the future plugin interface
+- **WindowController**: fullscreen and window layering
+- **DependencyContainer**: composition root
 
 ## Test-Driven Development (TDD) Workflow
 
@@ -99,18 +108,6 @@ git push -u origin feature/feature-name
 3. Code coverage must be 75%+
 4. Request review before merge
 
-## Cipher MCP Integration
-
-Use Cipher MCP to record:
-
-- Architecture decisions
-- Implementation plans
-- Test results
-- Performance metrics
-- Bug fixes and resolutions
-
-Session ID: `swiftviewer_project`
-
 ## Key Requirements
 
 ### Supported Image Formats
@@ -129,8 +126,8 @@ Session ID: `swiftviewer_project`
 
 ### UI/UX Features
 
-- Fullscreen mode (F key toggle)
-- Slideshow with configurable intervals (1-300 seconds)
+- Fullscreen mode (⌘F toggle)
+- Slideshow with configurable intervals (1-1800 seconds)
 - Keyboard navigation (arrow keys)
 - Sort options (name, date, size, random)
 - Progress bar with clickable navigation
@@ -140,7 +137,7 @@ Session ID: `swiftviewer_project`
 
 - `com.apple.security.app-sandbox`
 - `com.apple.security.files.user-selected.read-only`
-- `com.apple.security.files.bookmarks.app-scope`
+- `com.apple.security.files.bookmarks.app-scope` (required, not implemented yet)
 
 ## Development Guidelines
 
@@ -252,68 +249,16 @@ Before ANY file modification, verify:
 
 **If ANY answer is NO → STOP immediately**
 
-## SwiftViewer Feature Extension Plan 2025
+## Roadmap
 
-### Implementation Strategy (4-Phase Approach)
+The 2025 four-phase extension plan (settings, auto-hide, blur, window positioning, interval presets) is implemented. Remaining direction:
 
-SwiftViewer will be enhanced through a systematic 4-phase implementation plan focusing on settings-driven configurability, plugin extensibility, and SwiftUI best practices compliance.
-
-#### Phase 1: Settings Foundation (Weeks 1-2)
-**Objective:** Expand settings system to support all planned features
-
-**Key Deliverables:**
-- Extend `SettingsManagerProtocol` with 7 new configuration properties
-- Update `SettingsView` UI for dynamic real-time configuration changes
-- Implement menu checkmarks for visual selection feedback
-- Ensure settings persistence and live application
-
-**New Settings:**
-- `autoHideDelay: TimeInterval` (1.0-60.0 seconds)
-- `animationDurations: [AnimationType: TimeInterval]`
-- `blurRadius: Double` and `blurOpacity: Double`
-- `loggingLevel: LogLevel`
-- `slideShowCustomIntervals: [TimeInterval]`
-- `windowPositioning: WindowPosition`
-
-#### Phase 2: Core UI Features (Weeks 3-4)
-**Objective:** Implement primary user experience improvements
-
-**Key Features:**
-- Configurable auto-hide controls (1-60 second delay)
-- Controller blur/opacity visual effects system
-- Debug mode conditional UI element visibility
-- Basic window positioning (Always on Top/Bottom)
-
-#### Phase 3: Advanced Features (Weeks 5-6)
-**Objective:** Fine-grained control and customization capabilities
-
-**Implementation Focus:**
-- Unified animation duration management system (13 `.easeInOut` locations)
-- Slideshow interval selection: [1,2,3,5,10,20,30,60,120,300,600,1200,1800] seconds
-- Window menu extensions: "Move & Resize", "Full Screen Tile"
-- Image display standardization (Fit mode only, remove resize options)
-
-#### Phase 4: Plugin Architecture (Weeks 7-8+)
-**Objective:** Future extensibility through plugin system
-
-**Architectural Components:**
-- Transition effects framework with plugin interface
-- Safe plugin loading mechanism
-- Built-in transition implementations
-- Plugin API specification for third-party extensions
+- **Transition plugins**: keep `ImageTransitionProtocol` as the plugin interface; a safe plugin-loading mechanism and a public plugin API are future work.
+- **Display modes**: Fit and Fill only (Actual Size removed; decided 2026-12-17).
+- Open requirements (cache settings UI, preload 10-1000, security-scoped bookmarks) are tracked in `SPECIFICATIONS.md`.
 
 ### Technical Standards
-- **Platform:** Swift 6, SwiftUI, macOS 15.0+
-- **Architecture:** MVVM + Dependency Injection (maintained)
+- **Platform:** Swift 6, SwiftUI, macOS 26.0+
+- **Architecture:** MVVM + Dependency Injection
 - **Testing:** TDD with 75%+ coverage requirement
 - **Performance:** Support 10,000+ images capability
-- **Compliance:** Full Context7 SwiftUI best practices adherence
-
-### Quality Gates
-Each phase requires:
-- Functional verification of all deliverables
-- Regression testing of existing functionality
-- Performance benchmark validation
-- Architecture compliance review
-
-This systematic approach ensures SwiftViewer evolves into a highly customizable, extensible macOS application while maintaining code quality and architectural integrity.

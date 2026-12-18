@@ -7,26 +7,35 @@
 
 import XCTest
 import SwiftUI
+import Observation
+import Synchronization
 @testable import SwiftViewer
 
+// XCTest runs setUp, each test and tearDown on the main thread, so the fixtures are
+// main-thread confined; `@unchecked Sendable` lets setUp hand them to `MainActor.assumeIsolated`.
 @MainActor
-final class ImageGalleryViewTransitionTests: XCTestCase {
+final class ImageGalleryViewTransitionTests: XCTestCase, @unchecked Sendable {
     
     var mockContainer: MockDependencyContainer!
     var viewModel: ImageGalleryViewModel!
-    var mockSettingsManager: MockSettingsManager!
+    var mockSettingsManager: SettingsManager!
     
     override func setUp() {
         super.setUp()
-        mockContainer = MockDependencyContainer()
-        mockSettingsManager = mockContainer.settingsManager as! MockSettingsManager
-        viewModel = ImageGalleryViewModel(dependencies: mockContainer)
+        MainActor.assumeIsolated {
+            let settings = makeIsolatedSettings()
+            mockSettingsManager = settings
+            mockContainer = MockDependencyContainer(settingsManager: settings)
+            viewModel = ImageGalleryViewModel(dependencies: mockContainer)
+        }
     }
     
     override func tearDown() {
-        viewModel = nil
-        mockSettingsManager = nil
-        mockContainer = nil
+        MainActor.assumeIsolated {
+            viewModel = nil
+            mockSettingsManager = nil
+            mockContainer = nil
+        }
         super.tearDown()
     }
     
@@ -37,7 +46,7 @@ final class ImageGalleryViewTransitionTests: XCTestCase {
         mockSettingsManager.animationDurations[.transition] = 2.5
         
         // When: Creating ImageGalleryView
-        let galleryView = ImageGalleryView(viewModel: viewModel)
+        _ = ImageGalleryView(session: ViewerSession(dependencies: mockContainer))
         
         // Then: Transition should use settings duration (this test verifies the structure exists)
         // Note: We test that the settings value is accessible and not hardcoded
@@ -49,7 +58,7 @@ final class ImageGalleryViewTransitionTests: XCTestCase {
         mockSettingsManager.animationDurations[.transition] = nil
         
         // When: Creating ImageGalleryView
-        let galleryView = ImageGalleryView(viewModel: viewModel)
+        _ = ImageGalleryView(session: ViewerSession(dependencies: mockContainer))
         
         // Then: Should fall back to default
         let expectedDefault = AnimationType.transition.defaultDuration
@@ -65,7 +74,7 @@ final class ImageGalleryViewTransitionTests: XCTestCase {
             mockSettingsManager.animationDurations[.transition] = duration
             
             // When: Creating ImageGalleryView
-            let galleryView = ImageGalleryView(viewModel: viewModel)
+            _ = ImageGalleryView(session: ViewerSession(dependencies: mockContainer))
             
             // Then: Settings should reflect the set duration
             XCTAssertEqual(mockSettingsManager.animationDurations[.transition], duration, "Should handle duration: \(duration)")
@@ -75,13 +84,17 @@ final class ImageGalleryViewTransitionTests: XCTestCase {
     func test_imageDisplayView_transitionTypeChangeUpdatesCorrectly() {
         // Given: Initial transition type
         mockSettingsManager.transitionType = .crossDissolve
-        let galleryView = ImageGalleryView(viewModel: viewModel)
+        _ = ImageGalleryView(session: ViewerSession(dependencies: mockContainer))
         
-        // When: Transition type changes via notification
+        let observedChange = Mutex(false)
+        withObservationTracking({ _ = mockSettingsManager.transitionType },
+                                onChange: { observedChange.withLock { $0 = true } })
+
+        // When: Transition type changes in settings
         mockSettingsManager.transitionType = .zoomIn
-        NotificationCenter.default.post(name: .transitionTypeChanged, object: TransitionType.zoomIn)
-        
-        // Then: View should handle the notification properly
+
+        // Then: Views reading the setting are told to re-render with the new value
+        XCTAssertTrue(observedChange.withLock { $0 }, "Views reading transitionType should be invalidated")
         XCTAssertEqual(mockSettingsManager.transitionType, .zoomIn, "Should update transition type")
     }
     
@@ -90,7 +103,7 @@ final class ImageGalleryViewTransitionTests: XCTestCase {
         // for transition duration retrieval
         
         // Given: ImageGalleryView instance
-        let galleryView = ImageGalleryView(viewModel: viewModel)
+        _ = ImageGalleryView(session: ViewerSession(dependencies: mockContainer))
         
         // When: Settings manager has transition duration
         mockSettingsManager.animationDurations[.transition] = 1.5
@@ -106,7 +119,7 @@ final class ImageGalleryViewTransitionTests: XCTestCase {
         mockSettingsManager.animationDurations[.transition] = 2.0
         
         // Test that Animation.fromSettings(.transition) would return correct duration
-        let animation = Animation.fromSettings(.transition)
+        _ = Animation.fromSettings(.transition)
         
         // The animation should be created with settings-based duration
         // (We can't directly test SwiftUI animation internals, but we verify the settings integration)
@@ -122,8 +135,7 @@ final class ImageGalleryViewTransitionTests: XCTestCase {
             mockSettingsManager.animationDurations[.transition] = duration
             
             // Then: Animation.fromSettings should use this duration
-            let settingsManager = mockSettingsManager as SettingsManagerProtocol
-            let actualDuration = settingsManager.animationDurations[.transition] ?? AnimationType.transition.defaultDuration
+            let actualDuration = mockSettingsManager.animationDuration(for: .transition)
             
             XCTAssertEqual(actualDuration, duration, "Animation.fromSettings should use settings duration: \(duration)")
         }

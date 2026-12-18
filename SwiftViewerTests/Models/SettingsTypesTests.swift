@@ -53,6 +53,66 @@ final class SettingsTypesTests: XCTestCase {
         XCTAssertEqual(AnimationType.ui.rawValue, "ui")
     }
     
+    func test_AnimationType_transitionDefaultDuration_isPointThreeSeconds() {
+        XCTAssertEqual(AnimationType.transition.defaultDuration, 0.3)
+        XCTAssertEqual(SettingsDefaults.animationDurations[.transition], 0.3)
+    }
+
+    func test_AnimationType_configurableRange_usesSettingsRanges() {
+        XCTAssertEqual(AnimationType.transition.configurableRange, SettingsRanges.animationDuration)
+        XCTAssertNil(AnimationType.control.configurableRange)
+    }
+
+    // MARK: - SettingsRanges Tests
+
+    @MainActor
+    func test_SettingsRanges_slideshowInterval_matchesSlideShowService() {
+        XCTAssertEqual(SettingsRanges.slideshowInterval, 1.0...1800.0)
+        XCTAssertEqual(SlideShowService.validIntervalRange, SettingsRanges.slideshowInterval)
+    }
+
+    func test_SettingsRanges_describe_formatsBounds() {
+        XCTAssertEqual(SettingsRanges.describe(SettingsRanges.slideshowInterval, fractionDigits: 0), "1 - 1800")
+        XCTAssertEqual(SettingsRanges.describe(SettingsRanges.autoHideDelay, fractionDigits: 1), "1.0 - 60.0")
+        XCTAssertEqual(SettingsRanges.describe(SettingsRanges.animationDuration, fractionDigits: 1), "0.1 - 5.0")
+    }
+
+    func test_ClosedRange_clamp_limitsValueToBounds() {
+        let range = 1...10
+        XCTAssertEqual(range.clamp(-3), 1)
+        XCTAssertEqual(range.clamp(5), 5)
+        XCTAssertEqual(range.clamp(42), 10)
+    }
+
+    // MARK: - SortType Storage Key Tests
+
+    func test_SortType_storageKey_roundTripsForAllCases() {
+        let all: [SortType] = [
+            .name(ascending: true), .name(ascending: false),
+            .date(ascending: true), .date(ascending: false),
+            .size(ascending: true), .size(ascending: false),
+            .random
+        ]
+        for sortType in all {
+            XCTAssertEqual(SortType(storageKey: sortType.storageKey), sortType)
+        }
+    }
+
+    func test_SortType_storageKey_keepsPersistedStrings() {
+        XCTAssertEqual(SortType.name(ascending: true).storageKey, "name_ascending")
+        XCTAssertEqual(SortType.name(ascending: false).storageKey, "name_descending")
+        XCTAssertEqual(SortType.date(ascending: true).storageKey, "date_ascending")
+        XCTAssertEqual(SortType.date(ascending: false).storageKey, "date_descending")
+        XCTAssertEqual(SortType.size(ascending: true).storageKey, "size_ascending")
+        XCTAssertEqual(SortType.size(ascending: false).storageKey, "size_descending")
+        XCTAssertEqual(SortType.random.storageKey, "random")
+    }
+
+    func test_SortType_initStorageKey_returnsNil_forUnknownString() {
+        XCTAssertNil(SortType(storageKey: "bogus"))
+        XCTAssertNil(SortType(storageKey: ""))
+    }
+
     // MARK: - WindowPosition Tests
     
     func test_WindowPosition_allCases_returnsAllPositions() {

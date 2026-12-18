@@ -25,29 +25,52 @@ final class FileManagerServiceTests: XCTestCase {
         super.tearDown()
     }
     
+    // MARK: - Helpers
+
+    /// Creates a real temporary folder holding `files` (name → byte count).
+    private func makeFolder(_ files: [String: Int]) throws -> URL {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("fms-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        for (name, size) in files {
+            try Data(count: size).write(to: dir.appendingPathComponent(name))
+        }
+        return dir
+    }
+
     func test_getImageFiles_returnsOnlyValidImageFormats() async throws {
-        let testURL = URL(fileURLWithPath: "/test/folder")
-        
-        mockFileManager.mockContents = [
-            URL(fileURLWithPath: "/test/folder/image1.jpg"),
-            URL(fileURLWithPath: "/test/folder/image2.jpeg"),
-            URL(fileURLWithPath: "/test/folder/image3.heic"),
-            URL(fileURLWithPath: "/test/folder/image4.gif"),
-            URL(fileURLWithPath: "/test/folder/document.pdf"),
-            URL(fileURLWithPath: "/test/folder/text.txt")
-        ]
-        
-        mockFileManager.mockAttributes = [
-            .size: NSNumber(value: 1024),
-            .creationDate: Date()
-        ]
-        
-        let imageFiles = try await sut.getImageFiles(from: testURL)
-        
+        let dir = try makeFolder([
+            "image1.jpg": 1, "image2.jpeg": 1, "image3.heic": 1, "image4.gif": 1,
+            "document.pdf": 1, "text.txt": 1
+        ])
+
+        let imageFiles = try await FileManagerService().getImageFiles(from: dir)
+
         XCTAssertEqual(imageFiles.count, 4)
         XCTAssertTrue(imageFiles.allSatisfy { $0.isValidImageFormat })
     }
-    
+
+    func test_getImageFiles_readsMetadataFromPrefetchedResourceValues_notAttributesOfItem() async throws {
+        let dir = try makeFolder(["a.jpg": 10, "b.jpg": 20])
+        mockFileManager.mockContents = try FileManager.default.contentsOfDirectory(
+            at: dir, includingPropertiesForKeys: nil
+        )
+
+        let imageFiles = try await sut.getImageFiles(from: dir, sortBy: .size(ascending: true))
+
+        XCTAssertEqual(imageFiles.map(\.fileSize), [10, 20])
+        XCTAssertEqual(mockFileManager.attributesOfItemCallCount, 0, "No second stat per file")
+    }
+
+    func test_makeImageFile_missingCreationDate_usesDistantPast() {
+        let file = FileManagerService.makeImageFile(
+            url: URL(fileURLWithPath: "/x/a.jpg"), fileSize: nil, creationDate: nil
+        )
+
+        XCTAssertEqual(file.createdDate, .distantPast)
+        XCTAssertEqual(file.fileSize, 0)
+    }
+
     func test_getImageFiles_throwsError_whenDirectoryDoesNotExist() async {
         let testURL = URL(fileURLWithPath: "/nonexistent/folder")
         mockFileManager.shouldThrowError = true
@@ -74,62 +97,21 @@ final class FileManagerServiceTests: XCTestCase {
     }
     
     func test_getImageFiles_sortsFilesByName_ascending() async throws {
-        let testURL = URL(fileURLWithPath: "/test/folder")
-        
-        mockFileManager.mockContents = [
-            URL(fileURLWithPath: "/test/folder/c.jpg"),
-            URL(fileURLWithPath: "/test/folder/a.jpg"),
-            URL(fileURLWithPath: "/test/folder/b.jpg")
-        ]
-        
-        mockFileManager.mockAttributes = [
-            .size: NSNumber(value: 1024),
-            .creationDate: Date()
-        ]
-        
-        let imageFiles = try await sut.getImageFiles(
-            from: testURL,
-            sortBy: .name(ascending: true)
-        )
-        
-        XCTAssertEqual(imageFiles[0].fileName, "a.jpg")
-        XCTAssertEqual(imageFiles[1].fileName, "b.jpg")
-        XCTAssertEqual(imageFiles[2].fileName, "c.jpg")
+        let dir = try makeFolder(["c.jpg": 1, "a.jpg": 1, "b.jpg": 1, "a10.jpg": 1, "a2.jpg": 1])
+
+        let imageFiles = try await FileManagerService().getImageFiles(from: dir, sortBy: .name(ascending: true))
+
+        XCTAssertEqual(imageFiles.map(\.fileName), ["a.jpg", "a2.jpg", "a10.jpg", "b.jpg", "c.jpg"])
     }
-    
+
     func test_getImageFiles_sortsFilesBySize_descending() async throws {
-        let testURL = URL(fileURLWithPath: "/test/folder")
-        
-        mockFileManager.mockContents = [
-            URL(fileURLWithPath: "/test/folder/small.jpg"),
-            URL(fileURLWithPath: "/test/folder/large.jpg"),
-            URL(fileURLWithPath: "/test/folder/medium.jpg")
-        ]
-        
-        mockFileManager.mockAttributesForPaths = [
-            "/test/folder/small.jpg": [
-                .size: NSNumber(value: 100),
-                .creationDate: Date()
-            ],
-            "/test/folder/large.jpg": [
-                .size: NSNumber(value: 1000),
-                .creationDate: Date()
-            ],
-            "/test/folder/medium.jpg": [
-                .size: NSNumber(value: 500),
-                .creationDate: Date()
-            ]
-        ]
-        
-        let imageFiles = try await sut.getImageFiles(
-            from: testURL,
-            sortBy: .size(ascending: false)
-        )
-        
-        XCTAssertEqual(imageFiles[0].fileName, "large.jpg")
-        XCTAssertEqual(imageFiles[1].fileName, "medium.jpg")
-        XCTAssertEqual(imageFiles[2].fileName, "small.jpg")
+        let dir = try makeFolder(["small.jpg": 100, "large.jpg": 1000, "medium.jpg": 500])
+
+        let imageFiles = try await FileManagerService().getImageFiles(from: dir, sortBy: .size(ascending: false))
+
+        XCTAssertEqual(imageFiles.map(\.fileName), ["large.jpg", "medium.jpg", "small.jpg"])
     }
+
     // MARK: - Symlink Handling (real filesystem)
 
     func test_getImageFiles_throwsSymbolicLinkNotAllowed_forSymlinkedDirectory() async throws {
@@ -173,26 +155,18 @@ final class FileManagerServiceTests: XCTestCase {
 
 class MockFoundationFileManager: FileManager {
     var mockContents: [URL] = []
-    var mockAttributes: [FileAttributeKey: Any] = [:]
-    var mockAttributesForPaths: [String: [FileAttributeKey: Any]] = [:]
     var shouldThrowError = false
-    
+    private(set) var attributesOfItemCallCount = 0
+
     override func contentsOfDirectory(at url: URL, includingPropertiesForKeys keys: [URLResourceKey]?, options mask: FileManager.DirectoryEnumerationOptions = []) throws -> [URL] {
         if shouldThrowError {
             throw NSError(domain: "TestError", code: 1, userInfo: nil)
         }
         return mockContents
     }
-    
+
     override func attributesOfItem(atPath path: String) throws -> [FileAttributeKey : Any] {
-        if shouldThrowError {
-            throw NSError(domain: "TestError", code: 1, userInfo: nil)
-        }
-        
-        if let attributes = mockAttributesForPaths[path] {
-            return attributes
-        }
-        
-        return mockAttributes
+        attributesOfItemCallCount += 1
+        return try super.attributesOfItem(atPath: path)
     }
 }
