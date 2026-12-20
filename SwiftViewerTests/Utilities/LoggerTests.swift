@@ -9,18 +9,25 @@ import XCTest
 @testable import SwiftViewer
 
 final class LoggerTests: XCTestCase {
-    
+
+    private static let suiteName = "SwiftViewerTests.LoggerTests"
+    private var userDefaults: UserDefaults!
+    private var logger: Logger!
+
     override func setUp() {
         super.setUp()
-        UserDefaults.standard.removeObject(forKey: SettingsKeys.debugLoggingEnabled)
+        UserDefaults().removePersistentDomain(forName: Self.suiteName)
+        userDefaults = UserDefaults(suiteName: Self.suiteName)
+        logger = Logger(userDefaults: userDefaults)
     }
-    
+
     override func tearDown() {
-        UserDefaults.standard.removeObject(forKey: SettingsKeys.debugLoggingEnabled)
-        UserDefaults.standard.removeObject(forKey: "loggingLevel")
+        UserDefaults().removePersistentDomain(forName: Self.suiteName)
+        logger = nil
+        userDefaults = nil
         super.tearDown()
     }
-    
+
     // MARK: - Singleton Tests
     
     func test_logger_shared_instance_is_singleton() {
@@ -33,42 +40,30 @@ final class LoggerTests: XCTestCase {
     }
     
     // MARK: - Debug Mode Tests
-    
-    func test_logger_logsDebugMessage_whenDebugLoggingEnabled() {
-        UserDefaults.standard.set(true, forKey: SettingsKeys.debugLoggingEnabled)
-        
-        let logger = Logger.shared
-        let testMessage = "Test debug message"
-        
-        // Verify debug logging doesn't crash and works when enabled
-        XCTAssertNoThrow(logger.debug(testMessage))
+
+    func test_shouldLog_debug_returnsTrue_whenDebugLoggingEnabledAndLevelIsDebug() {
+        userDefaults.set(true, forKey: SettingsKeys.debugLoggingEnabled)
+        userDefaults.set("0", forKey: SettingsKeys.loggingLevel)
+
+        XCTAssertTrue(logger.shouldLog(level: .debug))
+        XCTAssertNoThrow(logger.debug("Test debug message"))
     }
-    
-    func test_logger_doesNotLogDebugMessage_whenDebugLoggingDisabled() {
-        UserDefaults.standard.set(false, forKey: SettingsKeys.debugLoggingEnabled)
-        
-        let logger = Logger.shared
-        let testMessage = "Test debug message"
-        
-        // No log output expected when debug is disabled - no withKnownIssue needed
-        XCTAssertNoThrow(logger.debug(testMessage))
+
+    func test_shouldLog_debug_returnsFalse_whenDebugLoggingDisabled() {
+        userDefaults.set(false, forKey: SettingsKeys.debugLoggingEnabled)
+        userDefaults.set("0", forKey: SettingsKeys.loggingLevel)
+
+        XCTAssertFalse(logger.shouldLog(level: .debug))
     }
-    
+
     func test_debug_logging_disabled_by_default() {
-        // Given
-        UserDefaults.standard.removeObject(forKey: SettingsKeys.debugLoggingEnabled)
-        
-        // When
-        let debugEnabled = UserDefaults.standard.bool(forKey: SettingsKeys.debugLoggingEnabled)
-        
-        // Then
-        XCTAssertFalse(debugEnabled, "Debug logging should be disabled by default")
+        XCTAssertFalse(userDefaults.bool(forKey: SettingsKeys.debugLoggingEnabled))
+        XCTAssertFalse(logger.shouldLog(level: .debug), "Debug logging should be disabled by default")
     }
-    
+
     // MARK: - Logging Methods Tests
     
     func test_logger_logsInfoMessage() {
-        let logger = Logger.shared
         let testMessage = "Test info message"
         
         // Verify info logging doesn't crash
@@ -76,7 +71,6 @@ final class LoggerTests: XCTestCase {
     }
     
     func test_logger_logsWarningMessage() {
-        let logger = Logger.shared
         let testMessage = "Test warning message"
         
         // Verify warning logging doesn't crash
@@ -84,7 +78,6 @@ final class LoggerTests: XCTestCase {
     }
     
     func test_logger_logsErrorMessage() {
-        let logger = Logger.shared
         let testMessage = "Test error message"
         let testError = NSError(domain: "TestDomain", code: 1, userInfo: nil)
         
@@ -94,7 +87,6 @@ final class LoggerTests: XCTestCase {
     
     func test_logger_error_without_error_object() {
         // Given
-        let logger = Logger.shared
         let message = "Something went wrong"
         
         // When - This should not crash
@@ -104,7 +96,6 @@ final class LoggerTests: XCTestCase {
     // MARK: - Message Formatting Tests
     
     func test_logger_formatsMessageWithFile_andFunction_andLine() {
-        let logger = Logger.shared
         let testMessage = "Test message"
         let file = "TestFile.swift"
         let function = "testFunction()"
@@ -127,7 +118,6 @@ final class LoggerTests: XCTestCase {
     
     func test_logger_formatMessage_with_different_log_levels() {
         // Given
-        let logger = Logger.shared
         let message = "Test message"
         let file = "TestFile.swift"
         let function = "testFunction()"
@@ -163,60 +153,51 @@ final class LoggerTests: XCTestCase {
         XCTAssertEqual(LogLevel.error.prefix, "[ERROR]", "Error level should have correct prefix")
     }
 
+    func test_logLevel_allCases_areOrderedByPriority() {
+        XCTAssertEqual(LogLevel.allCases, [.debug, .info, .warning, .error])
+    }
+
+    func test_logLevel_displayName_values() {
+        XCTAssertEqual(LogLevel.allCases.map(\.displayName), ["Debug", "Info", "Warning", "Error"])
+    }
+
     
     // MARK: - LogLevel Filtering Tests
-    
-    func test_logger_respectsLoggingLevel_debugDisabled() {
-        // Given
-        UserDefaults.standard.set("1", forKey: "loggingLevel") // Info level
-        UserDefaults.standard.set(true, forKey: SettingsKeys.debugLoggingEnabled)
-        let logger = Logger.shared
-        
-        // Then - Debug messages should be filtered out when level is Info
-        XCTAssertNoThrow(logger.debug("This should not appear"))
+
+    func test_shouldLog_debug_returnsFalse_whenLevelIsInfo_evenIfDebugEnabled() {
+        userDefaults.set("1", forKey: SettingsKeys.loggingLevel)
+        userDefaults.set(true, forKey: SettingsKeys.debugLoggingEnabled)
+
+        XCTAssertFalse(logger.shouldLog(level: .debug))
     }
-    
-    func test_logger_respectsLoggingLevel_infoAllowed() {
-        // Given
-        UserDefaults.standard.set("1", forKey: "loggingLevel") // Info level
-        let logger = Logger.shared
-        
-        // Then - Info messages should appear when level is Info
-        XCTAssertNoThrow(logger.info("This should appear"))
+
+    func test_shouldLog_info_returnsTrue_whenLevelIsInfo() {
+        userDefaults.set("1", forKey: SettingsKeys.loggingLevel)
+
+        XCTAssertTrue(logger.shouldLog(level: .info))
     }
-    
-    func test_logger_respectsLoggingLevel_warningLevel() {
-        // Given
-        UserDefaults.standard.set("2", forKey: "loggingLevel") // Warning level
-        let logger = Logger.shared
-        
-        // Then - Info should be filtered, Warning should pass
-        XCTAssertNoThrow(logger.info("This should be filtered"))
-        XCTAssertNoThrow(logger.warning("This should appear"))
+
+    func test_shouldLog_filtersInfo_andAllowsWarning_whenLevelIsWarning() {
+        userDefaults.set("2", forKey: SettingsKeys.loggingLevel)
+
+        XCTAssertFalse(logger.shouldLog(level: .info))
+        XCTAssertTrue(logger.shouldLog(level: .warning))
     }
-    
-    func test_logger_respectsLoggingLevel_errorLevel() {
-        // Given
-        UserDefaults.standard.set("3", forKey: "loggingLevel") // Error level only
-        let logger = Logger.shared
-        
-        // Then - Only error messages should pass
-        XCTAssertNoThrow(logger.debug("Filtered"))
-        XCTAssertNoThrow(logger.info("Filtered"))
-        XCTAssertNoThrow(logger.warning("Filtered"))
-        XCTAssertNoThrow(logger.error("This should appear"))
+
+    func test_shouldLog_allowsOnlyError_whenLevelIsError() {
+        userDefaults.set("3", forKey: SettingsKeys.loggingLevel)
+        userDefaults.set(true, forKey: SettingsKeys.debugLoggingEnabled)
+
+        XCTAssertFalse(logger.shouldLog(level: .debug))
+        XCTAssertFalse(logger.shouldLog(level: .info))
+        XCTAssertFalse(logger.shouldLog(level: .warning))
+        XCTAssertTrue(logger.shouldLog(level: .error))
     }
-    
-    func test_logger_defaultLoggingLevel_isInfo() {
-        // Given - No logging level set
-        UserDefaults.standard.removeObject(forKey: "loggingLevel")
-        let logger = Logger.shared
-        
-        // When - Get current logging level (should default to info)
-        let currentLevel = UserDefaults.standard.string(forKey: "loggingLevel")
-        
-        // Then - Should default to info level behavior
-        XCTAssertNil(currentLevel, "Should have no explicit level set")
-        XCTAssertNoThrow(logger.info("Should appear with default level"))
+
+    func test_shouldLog_defaultsToInfoLevel_whenNoLevelIsSet() {
+        XCTAssertNil(userDefaults.string(forKey: SettingsKeys.loggingLevel))
+
+        XCTAssertFalse(logger.shouldLog(level: .debug))
+        XCTAssertTrue(logger.shouldLog(level: .info))
     }
 }

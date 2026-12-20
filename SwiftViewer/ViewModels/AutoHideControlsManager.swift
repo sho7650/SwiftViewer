@@ -8,23 +8,28 @@
 import Foundation
 import SwiftUI
 
+/// Shows the slideshow controls on activity and hides them after the configured delay.
+///
+/// The delay runs as a Task that sleeps and then hides the controls. The sleep function
+/// is injected so tests can end the delay without waiting real time.
 @MainActor
 @Observable
-class AutoHideControlsManager {
-    
+final class AutoHideControlsManager {
+
+    typealias SleepFunction = @Sendable (Duration) async throws -> Void
+
     // MARK: - Observable Properties
-    
+
     private(set) var areControlsVisible: Bool = true
-    private(set) var lastActivityTime: Date = Date()
-    
+
     // MARK: - Private Properties
-    
-    private var hideTimer: Timer?
+
+    @ObservationIgnored private var hideTask: Task<Void, Never>?
+    @ObservationIgnored private let sleep: SleepFunction
 
     // Dependencies for state checking
-    private weak var slideShowViewModel: SlideShowViewModel?
-    private weak var imageGalleryViewModel: ImageGalleryViewModel?
-    private let settingsManager: SettingsManagerProtocol
+    @ObservationIgnored private weak var imageGalleryViewModel: ImageGalleryViewModel?
+    @ObservationIgnored private let settingsManager: SettingsManager
 
     /// The auto-hide delay, sourced live from settings (1–60s).
     private var autoHideDelay: TimeInterval {
@@ -34,133 +39,83 @@ class AutoHideControlsManager {
     // MARK: - Initialization
 
     init(
-        slideShowViewModel: SlideShowViewModel?,
         imageGalleryViewModel: ImageGalleryViewModel?,
-        settingsManager: SettingsManagerProtocol = DependencyContainer.shared.settingsManager
+        settingsManager: SettingsManager,
+        sleep: @escaping SleepFunction = { try await Task.sleep(for: $0) }
     ) {
-        self.slideShowViewModel = slideShowViewModel
         self.imageGalleryViewModel = imageGalleryViewModel
         self.settingsManager = settingsManager
+        self.sleep = sleep
     }
-    
-    deinit {
-        // Note: Timer cleanup will be handled automatically when the object is deallocated
-        // Swift 6 strict concurrency doesn't allow accessing actor-isolated properties in deinit
+
+    isolated deinit {
+        hideTask?.cancel()
     }
-    
+
     // MARK: - Public Methods
-    
+
     func showControlsAndResetTimer() {
         withAnimation(.fromSettings(.control)) {
             areControlsVisible = true
         }
         resetHideTimer()
     }
-    
+
     func hideControlsImmediately() {
         withAnimation(.fromSettings(.control)) {
             areControlsVisible = false
         }
         cleanupTimer()
     }
-    
-    open func registerActivity() {
+
+    func registerActivity() {
         showControlsAndResetTimer()
     }
-    
+
     func cleanupTimer() {
-        hideTimer?.invalidate()
-        hideTimer = nil
+        hideTask?.cancel()
+        hideTask = nil
     }
-    
-    // MARK: - Private Methods
-    
-    private func resetHideTimer() {
-        // Cancel existing timer
-        cleanupTimer()
-        
-        // Update activity time
-        lastActivityTime = Date()
-        
-        // Don't auto-hide if conditions don't allow it
+
+    func hideControlsIfAllowed() {
         guard shouldAllowAutoHide() else {
             return
         }
-        
-        // Start new timer
-        hideTimer = Timer.scheduledTimer(withTimeInterval: autoHideDelay, repeats: false) { [weak self] _ in
-            Task { @MainActor in
-                self?.hideControlsIfAllowed()
-            }
-        }
-    }
-    
-    internal func hideControlsIfAllowed() {
-        guard shouldAllowAutoHide() else {
-            return
-        }
-        
+
         withAnimation(.fromSettings(.control)) {
             areControlsVisible = false
         }
         cleanupTimer()
     }
-    
-    open func shouldAllowAutoHide() -> Bool {
-        // Allow auto-hide during slideshow - controls will reappear on any user interaction
-        // This provides a cleaner viewing experience while keeping controls accessible
-        
-        // Don't auto-hide if we're in loading state
-        if let galleryVM = imageGalleryViewModel, galleryVM.isLoading {
-            return false
-        }
-        
-        // Don't auto-hide if there's an error
-        if let galleryVM = imageGalleryViewModel, galleryVM.errorMessage != nil {
-            return false
-        }
-        
-        return true
-    }
-}
 
-// MARK: - Mock Implementation
+    /// Auto-hide is allowed during a slideshow (any interaction brings the controls back),
+    /// but not while the gallery is loading or showing an error.
+    func shouldAllowAutoHide() -> Bool {
+        guard let galleryVM = imageGalleryViewModel else { return true }
+        return !galleryVM.isLoading && galleryVM.errorMessage == nil
+    }
 
-@MainActor
-@Observable
-final class MockAutoHideControlsManager: AutoHideControlsManager {
-    
-    var mockShouldAllowAutoHide: Bool = true
-    var hideTimerFireCount: Int = 0
-    var registerActivityCallCount: Int = 0
-    
-    override init(
-        slideShowViewModel: SlideShowViewModel?,
-        imageGalleryViewModel: ImageGalleryViewModel?,
-        settingsManager: SettingsManagerProtocol = DependencyContainer.shared.settingsManager
-    ) {
-        super.init(
-            slideShowViewModel: slideShowViewModel,
-            imageGalleryViewModel: imageGalleryViewModel,
-            settingsManager: settingsManager
-        )
+    // MARK: - Private Methods
+
+    private func resetHideTimer() {
+        cleanupTimer()
+
+        guard shouldAllowAutoHide() else {
+            return
+        }
+
+        hideTask = makeHideTask(delay: .seconds(autoHideDelay))
     }
-    
-    override func registerActivity() {
-        registerActivityCallCount += 1
-        super.registerActivity()
-    }
-    
-    func simulateTimerFire() {
-        hideTimerFireCount += 1
-        hideControlsIfAllowed()
-    }
-    
-    override func shouldAllowAutoHide() -> Bool {
-        return mockShouldAllowAutoHide
-    }
-    
-    func simulateAutoHideCheck() -> Bool {
-        return super.shouldAllowAutoHide()
+
+    private func makeHideTask(delay: Duration) -> Task<Void, Never> {
+        Task { [weak self, sleep] in
+            do {
+                try await sleep(delay)
+            } catch {
+                return
+            }
+            guard !Task.isCancelled else { return }
+            self?.hideControlsIfAllowed()
+        }
     }
 }

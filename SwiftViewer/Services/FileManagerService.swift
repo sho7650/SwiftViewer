@@ -42,7 +42,7 @@ final class FileManagerService: FileManagerServiceProtocol, @unchecked Sendable 
 
             let contents = try fileManager.contentsOfDirectory(
                 at: url,
-                includingPropertiesForKeys: [.fileSizeKey, .creationDateKey, .isSymbolicLinkKey],
+                includingPropertiesForKeys: Array(Self.prefetchedKeys),
                 options: [.skipsHiddenFiles]
             )
 
@@ -61,57 +61,42 @@ final class FileManagerService: FileManagerServiceProtocol, @unchecked Sendable 
         }
     }
 
+    /// The metadata read for every entry, prefetched by the directory listing itself.
+    private static let prefetchedKeys: Set<URLResourceKey> = [.fileSizeKey, .creationDateKey, .isSymbolicLinkKey]
+
     /// Builds an `ImageFile` from a directory entry, or `nil` if it should be excluded.
-    /// A single `attributesOfItem` read supplies both the symlink flag and the metadata.
+    /// The resource values were prefetched by `contentsOfDirectory`, so this costs no extra stat.
     /// Any failure to read the entry fails closed (the entry is excluded).
     private func makeImageFile(from fileURL: URL) -> ImageFile? {
         guard ImageFile.supportedExtensions.contains(fileURL.pathExtension.lowercased()) else {
             return nil
         }
 
-        let attributes: [FileAttributeKey: Any]
+        let values: URLResourceValues
         do {
-            attributes = try fileManager.attributesOfItem(atPath: fileURL.path)
+            values = try fileURL.resourceValues(forKeys: Self.prefetchedKeys)
         } catch {
             logger.debug("Excluding unreadable entry: \(fileURL.lastPathComponent)")
             return nil
         }
 
-        if attributes[.type] as? FileAttributeType == .typeSymbolicLink {
+        if values.isSymbolicLink == true {
             logger.debug("Skipping symbolic link: \(fileURL.lastPathComponent)")
             return nil
         }
-
-        let fileSize = (attributes[.size] as? NSNumber)?.int64Value ?? 0
-        let createdDate = (attributes[.creationDate] as? Date) ?? Date()
-        return ImageFile(
-            url: fileURL,
-            fileName: fileURL.lastPathComponent,
-            fileSize: fileSize,
-            createdDate: createdDate
-        )
+        return Self.makeImageFile(url: fileURL, fileSize: values.fileSize, creationDate: values.creationDate)
     }
-}
 
-final class MockFileManagerService: FileManagerServiceProtocol, @unchecked Sendable {
-    var mockImageFiles: [ImageFile] = []
-    var shouldThrowError = false
-    var errorToThrow: Error = FileManagerServiceError.directoryNotFound
-    var lastUsedSortType: SortType?
-    
-    func getImageFiles(from url: URL, sortBy: SortType) async throws -> [ImageFile] {
-        lastUsedSortType = sortBy
-        if shouldThrowError {
-            throw errorToThrow
-        }
-        
-        // For specific memory pressure test only
-        if url.path.contains("/test") && url.path.contains("memory-pressure") && mockImageFiles.count < 100 {
-            mockImageFiles = Array(1...100).map { 
-                ImageFile(url: URL(fileURLWithPath: "/test/image\($0).jpg"), fileName: "image\($0).jpg", fileSize: 1024, createdDate: Date())
-            }
-        }
-        
-        return mockImageFiles
+    /// Builds the `ImageFile` for a regular file from its metadata.
+    ///
+    /// A missing creation date becomes `.distantPast`, not "now", so files without one keep
+    /// a fixed place in date order instead of moving every time the folder is read.
+    static func makeImageFile(url: URL, fileSize: Int?, creationDate: Date?) -> ImageFile {
+        ImageFile(
+            url: url,
+            fileName: url.lastPathComponent,
+            fileSize: Int64(fileSize ?? 0),
+            createdDate: creationDate ?? .distantPast
+        )
     }
 }

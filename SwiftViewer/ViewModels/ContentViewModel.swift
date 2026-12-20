@@ -8,72 +8,82 @@
 import SwiftUI
 import Observation
 
+/// The actions behind the menu bar, and the state its checkmarks show.
+///
+/// Persisted state (sort, display mode, window position, repeat) is owned by
+/// `SettingsManager`; the properties here read it through so every view sees one value.
+/// Full-screen state is not kept here: AppKit owns it, and `WindowController` follows it.
 @MainActor
 @Observable
 final class ContentViewModel {
 
-    // MARK: - Observable Properties
+    // MARK: - State
 
-    var currentSortType: SortType = .name(ascending: true)
-    var currentDisplayMode: DisplayMode = .fit
-    var currentWindowPosition: WindowPosition = .normal
-    var isFullscreen: Bool = false
-    var isRepeatEnabled: Bool = false
-    
+    var currentSortType: SortType { settingsManager.sortType }
+    var currentDisplayMode: DisplayMode { settingsManager.displayMode }
+    var currentWindowPosition: WindowPosition { settingsManager.windowPosition }
+
+    var isRepeatEnabled: Bool {
+        get { settingsManager.repeatEnabled }
+        set { settingsManager.repeatEnabled = newValue }
+    }
+
+    /// Set by the Open Folder command; the main window shows the folder picker and clears it.
+    private(set) var isFolderPickerRequested = false
+
     // MARK: - Dependencies
-    
-    private var settingsManager: SettingsManagerProtocol
-    
+
+    private let settingsManager: SettingsManager
+    @ObservationIgnored private let windowController: WindowControlling
+    @ObservationIgnored private let resortGallery: @MainActor () async -> Void
+
     // MARK: - Initialization
-    
-    init(settingsManager: SettingsManagerProtocol = DependencyContainer.shared.settingsManager) {
+
+    /// - Parameter resortGallery: Re-orders the images already loaded after the sort type changes.
+    init(
+        settingsManager: SettingsManager,
+        windowController: WindowControlling,
+        resortGallery: @escaping @MainActor () async -> Void = {}
+    ) {
         self.settingsManager = settingsManager
-        
-        // Initialize from settings
-        self.currentSortType = settingsManager.sortType
-        self.isRepeatEnabled = settingsManager.repeatEnabled
-        self.currentWindowPosition = settingsManager.windowPosition
+        self.windowController = windowController
+        self.resortGallery = resortGallery
+        windowController.setLevel(settingsManager.windowPosition)
     }
-    
+
+    // MARK: - Open Folder
+
+    func requestOpenFolder() {
+        isFolderPickerRequested = true
+    }
+
+    func folderPickerRequestHandled() {
+        isFolderPickerRequested = false
+    }
+
     // MARK: - Sort Management
-    
-    func updateSortType(_ sortType: SortType) {
-        currentSortType = sortType
+
+    @discardableResult
+    func updateSortType(_ sortType: SortType) -> Task<Void, Never> {
         settingsManager.sortType = sortType
-        NotificationCenter.default.post(name: .sortTypeChanged, object: sortType)
+        let resortGallery = self.resortGallery
+        return Task { await resortGallery() }
     }
-    
+
     // MARK: - Display Mode Management
-    
+
     func updateDisplayMode(_ displayMode: DisplayMode) {
-        currentDisplayMode = displayMode
-        NotificationCenter.default.post(name: .displayModeChanged, object: displayMode)
+        settingsManager.displayMode = displayMode
     }
-    
-    // MARK: - Fullscreen Management
-    
-    func toggleFullscreen() {
-        isFullscreen.toggle()
-        NotificationCenter.default.post(name: .fullscreenToggled, object: isFullscreen)
+
+    // MARK: - Window
+
+    func toggleFullScreen() {
+        windowController.toggleFullScreen()
     }
-    
-    // MARK: - Repeat Management
-    
-    func toggleRepeat() {
-        isRepeatEnabled.toggle()
-        settingsManager.repeatEnabled = isRepeatEnabled
-        NotificationCenter.default.post(name: .repeatModeChanged, object: isRepeatEnabled)
-    }
-    
-    // MARK: - Window Position Management
-    
+
     func updateWindowPosition(_ position: WindowPosition) {
-        currentWindowPosition = position
         settingsManager.windowPosition = position
-        
-        // Apply window level change immediately
-        WindowController.shared.setWindowLevel(position)
-        
-        NotificationCenter.default.post(name: .windowPositionChanged, object: position)
+        windowController.setLevel(position)
     }
 }

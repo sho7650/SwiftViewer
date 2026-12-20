@@ -9,7 +9,6 @@ import Foundation
 
 @MainActor
 protocol SlideShowServiceProtocol {
-    var isRunning: Bool { get }
     var currentInterval: TimeInterval? { get }
     
     func startTimer(interval: TimeInterval, action: @escaping @MainActor () -> Void) -> Result<Void, SlideShowError>
@@ -22,130 +21,98 @@ enum SlideShowError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .invalidInterval(let interval):
-            return "Invalid slideshow interval: \(interval) seconds. Please use a value between 1 and 1800 seconds."
+            let range = SettingsRanges.slideshowInterval
+            return "Invalid slideshow interval: \(interval) seconds. "
+                + "Please use a value between \(Int(range.lowerBound)) and \(Int(range.upperBound)) seconds."
         }
     }
 }
 
+/// Runs the slideshow tick loop.
+///
+/// The loop is a Task that sleeps for the interval and then runs the action on the main
+/// actor. Unlike a default-mode `Timer`, it keeps ticking while a menu is open or the
+/// window is being resized. The sleep function is injected so tests can drive ticks
+/// without waiting real time.
 @MainActor
 final class SlideShowService: SlideShowServiceProtocol {
-    
+
+    typealias SleepFunction = @Sendable (Duration) async throws -> Void
+
     // MARK: - Properties
-    
-    private var timer: Timer?
-    private var _currentInterval: TimeInterval?
+
+    /// Accepted timer intervals, shared with the slideshow interval setting.
+    static let validIntervalRange: ClosedRange<TimeInterval> = SettingsRanges.slideshowInterval
+
+    private let sleep: SleepFunction
+    private var tickTask: Task<Void, Never>?
+    private(set) var currentInterval: TimeInterval?
     private let logger = Logger.shared
-    
+
     var isRunning: Bool {
-        timer?.isValid == true
+        tickTask != nil
     }
-    
-    var currentInterval: TimeInterval? {
-        _currentInterval
-    }
-    
+
     // MARK: - Initialization
-    
-    init() {
+
+    init(sleep: @escaping SleepFunction = { try await Task.sleep(for: $0) }) {
+        self.sleep = sleep
         logger.debug("SlideShowService initialized")
     }
-    
+
     isolated deinit {
-        timer?.invalidate()
-        timer = nil
+        tickTask?.cancel()
         logger.debug("SlideShowService deinitialized")
     }
-    
+
     // MARK: - Public Methods
-    
+
     func startTimer(interval: TimeInterval, action: @escaping @MainActor () -> Void) -> Result<Void, SlideShowError> {
-        // Validate interval (1 second to 30 minutes)
-        guard interval >= 1.0 && interval <= 1800.0 else {
-            logger.error("Invalid timer interval: \(interval). Must be between 1 and 1800 seconds.")
+        guard Self.validIntervalRange.contains(interval) else {
+            logger.error("Invalid timer interval: \(interval). \(SlideShowError.invalidInterval(interval).localizedDescription)")
             return .failure(.invalidInterval(interval))
         }
-        
+
         logger.info("Starting slideshow timer with interval: \(interval)s")
-        
-        // Stop existing timer if running
         stopTimer()
-        
-        // Store interval
-        _currentInterval = interval
-        
-        // Create and schedule new timer. scheduledTimer fires on the main run loop,
-        // so the callback is already on the main actor.
-        timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.logger.debug("SlideShow timer fired")
-                action()
-            }
-        }
-        
-        // Ensure timer runs in current run loop mode
-        timer?.tolerance = interval * 0.1 // 10% tolerance for better performance
-        
-        logger.debug("SlideShow timer started successfully")
+
+        currentInterval = interval
+        tickTask = Self.makeTickTask(interval: .seconds(interval), sleep: sleep, action: action)
         return .success(())
     }
-    
+
     func stopTimer() {
-        guard let timer = timer, timer.isValid else {
+        guard let tickTask else {
             logger.debug("No active timer to stop")
             return
         }
-        
+
         logger.info("Stopping slideshow timer")
-        
-        timer.invalidate()
-        self.timer = nil
-        _currentInterval = nil
-        
-        logger.debug("SlideShow timer stopped")
-    }
-}
-
-// MARK: - Mock Implementation
-
-@MainActor
-final class MockSlideShowService: SlideShowServiceProtocol {
-    var isRunning: Bool = false
-    var currentInterval: TimeInterval?
-
-    private var mockAction: (@MainActor () -> Void)?
-    private var shouldFailStart: Bool = false
-    /// For testing: allow intervals below 1.0 second
-    var allowShortIntervals: Bool = true
-
-    func startTimer(interval: TimeInterval, action: @escaping @MainActor () -> Void) -> Result<Void, SlideShowError> {
-        guard !shouldFailStart else {
-            return .failure(.invalidInterval(interval))
-        }
-
-        // For testing: optionally skip the 1.0 minimum interval check
-        let minInterval: TimeInterval = allowShortIntervals ? 0.01 : 1.0
-        guard interval >= minInterval && interval <= 1800.0 else {
-            return .failure(.invalidInterval(interval))
-        }
-
-        isRunning = true
-        currentInterval = interval
-        mockAction = action
-        return .success(())
-    }
-    
-    func stopTimer() {
-        isRunning = false
+        tickTask.cancel()
+        self.tickTask = nil
         currentInterval = nil
-        mockAction = nil
     }
-    
-    // Test helpers
-    func simulateTimerFire() {
-        mockAction?()
-    }
-    
-    func setShouldFailStart(_ shouldFail: Bool) {
-        shouldFailStart = shouldFail
+
+    // MARK: - Private Methods
+
+    /// The task captures only the sleep function and the action, never `self`,
+    /// so releasing the service runs `deinit`, which cancels the task.
+    private static func makeTickTask(
+        interval: Duration,
+        sleep: @escaping SleepFunction,
+        action: @escaping @MainActor () -> Void
+    ) -> Task<Void, Never> {
+        Task { @MainActor in
+            while !Task.isCancelled {
+                do {
+                    try await sleep(interval)
+                } catch {
+                    break
+                }
+                guard !Task.isCancelled else { break }
+                Logger.shared.debug("SlideShow timer fired")
+                action()
+            }
+        }
     }
 }

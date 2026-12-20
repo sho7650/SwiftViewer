@@ -34,7 +34,7 @@ enum AnimationType: String, CaseIterable, Codable, Equatable {
         case .control:
             return 0.3
         case .transition:
-            return 0.3  // Updated to match user specification
+            return 0.3
         case .feedback:
             return 0.1
         case .ui:
@@ -56,7 +56,7 @@ enum AnimationType: String, CaseIterable, Codable, Equatable {
     var configurableRange: ClosedRange<TimeInterval>? {
         switch self {
         case .transition:
-            return 0.1...5.0  // User can configure from 0.1 to 5.0 seconds
+            return SettingsRanges.animationDuration
         case .control, .feedback, .ui:
             return nil        // Not configurable
         }

@@ -7,25 +7,25 @@
 
 import Foundation
 
+@MainActor
 protocol DependencyContainerProtocol {
     var fileManagerService: FileManagerServiceProtocol { get }
     var imagePipeline: ImagePipelineProtocol { get }
-    var settingsManager: SettingsManagerProtocol { get }
-    @MainActor var slideShowService: SlideShowServiceProtocol { get }
+    var settingsManager: SettingsManager { get }
+
+    /// A new slideshow timer; each slideshow owns its own.
+    func makeSlideShowService() -> SlideShowServiceProtocol
 }
 
-/// The production composition root. Marked `@unchecked Sendable` because it is
-/// initialised once and its stored services are only read afterward; the
-/// `@MainActor` service is created lazily on the main actor.
-final class DependencyContainer: DependencyContainerProtocol, @unchecked Sendable {
-    static let shared = DependencyContainer()
-
+/// The production services, created once by `SwiftViewerApp` (the composition root)
+/// and passed down through initialisers.
+@MainActor
+final class DependencyContainer: DependencyContainerProtocol {
     let fileManagerService: FileManagerServiceProtocol
-    let settingsManager: SettingsManagerProtocol
+    let settingsManager: SettingsManager
     let imagePipeline: ImagePipelineProtocol
 
-    private init() {
-        let settings = SettingsManager()
+    init(settingsManager settings: SettingsManager = SettingsManager()) {
         self.fileManagerService = FileManagerService()
         self.settingsManager = settings
         self.imagePipeline = ImagePipeline(
@@ -34,27 +34,7 @@ final class DependencyContainer: DependencyContainerProtocol, @unchecked Sendabl
         )
     }
 
-    @MainActor lazy var slideShowService: SlideShowServiceProtocol = {
+    func makeSlideShowService() -> SlideShowServiceProtocol {
         SlideShowService()
-    }()
-}
-
-final class MockDependencyContainer: DependencyContainerProtocol {
-    var fileManagerService: FileManagerServiceProtocol
-    var imagePipeline: ImagePipelineProtocol
-    var settingsManager: SettingsManagerProtocol
-
-    @MainActor lazy var slideShowService: SlideShowServiceProtocol = {
-        MockSlideShowService()
-    }()
-
-    init(
-        fileManagerService: FileManagerServiceProtocol = MockFileManagerService(),
-        imagePipeline: ImagePipelineProtocol = MockImagePipeline(),
-        settingsManager: SettingsManagerProtocol = MockSettingsManager()
-    ) {
-        self.fileManagerService = fileManagerService
-        self.imagePipeline = imagePipeline
-        self.settingsManager = settingsManager
     }
 }
